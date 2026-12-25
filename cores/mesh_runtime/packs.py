@@ -1,0 +1,84 @@
+"""Market pack loading. Code is referenced as "module:attribute"; no pack is named here."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from mesh_contracts.context import ScopeRegistry
+from mesh_contracts.errors import MeshError
+from mesh_runtime.text_guard import ClaimChecker, Redactor, Screener
+from mesh_runtime.triage import Triage
+
+KEYS = {"pack_id", "market", "currency", "currency_exponent", "status", "data_basis", "channels", "policies", "promotions",
+        "fixed_replies", "triage_policy", "detectors", "claim_rules", "injection_rules", "triage_rules"}
+_REF = re.compile(r"[a-z_][\w.]*:[A-Za-z_]\w*")
+
+
+@dataclass(frozen=True)
+class Pack:
+    pack_id: str
+    status: str
+    data_basis: str
+    currency: str
+    registry: ScopeRegistry
+    channels: tuple[dict[str, Any], ...]
+    policies: tuple[dict[str, Any], ...]
+    promotions: tuple[dict[str, Any], ...]
+    fixed_replies: dict[str, str]
+    redactor: Redactor
+    screener: Screener
+    claims: ClaimChecker
+    triage: Triage
+
+
+def _bad(why: str) -> MeshError:
+    return MeshError("PACK_INVALID", why)
+
+
+def _json(d: Path, name: str) -> Any:
+    try:
+        return json.loads((d / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise _bad(f"{name}: {type(e).__name__}") from None
+
+
+def _code(ref: str) -> Any:
+    if not _REF.fullmatch(ref):
+        raise _bad(f"bad code reference {ref!r}")
+    mod, attr = ref.split(":")
+    try:
+        return getattr(importlib.import_module(mod), attr)
+    except (ImportError, AttributeError):
+        raise _bad(f"cannot resolve {ref}") from None
+
+
+def load_pack(pack_dir: Path) -> Pack:
+    m = _json(pack_dir, "pack.json")
+    if set(m) != KEYS or m["pack_id"] != pack_dir.name or m["status"] not in ("development", "active"):
+        raise _bad("pack.json keys, pack_id or status")
+    if m["data_basis"] not in ("synthetic", "verified") or type(m["currency_exponent"]) is not int:
+        raise _bad("data_basis or currency_exponent")
+    ch = _json(pack_dir, m["channels"])
+    ids, locales = [c["channel_id"] for c in ch["channels"]], ch["locales"]
+    if len(set(ids)) != len(ids) or len(set(locales)) != len(locales):
+        raise _bad("duplicate channel or locale")
+    replies = _json(pack_dir, m["fixed_replies"])
+    if set(replies) != set(locales):
+        raise _bad("fixed_replies must cover every locale exactly")
+    tp, rules = _json(pack_dir, m["triage_policy"]), _code(m["triage_rules"])
+    if set(tp) != {"version", "high_value_minor"} or type(tp["high_value_minor"]) is not int or tp["high_value_minor"] <= 0:
+        raise _bad("triage_policy")  # exact keys: an auto-approve flag cannot be added by data
+    return Pack(
+        m["pack_id"], m["status"], m["data_basis"], m["currency"],
+        ScopeRegistry(m["market"], frozenset(ids), frozenset(locales)), tuple(ch["channels"]),
+        tuple(p for f in m["policies"] for p in _json(pack_dir, f)), tuple(p for f in m["promotions"] for p in _json(pack_dir, f)),
+        replies, Redactor(_code(m["detectors"])), Screener(_code(m["injection_rules"])), 
+        ClaimChecker(_code(m["claim_rules"]), rules["amount"], m["currency_exponent"]),
+        Triage(rules["high"], rules["review"], rules["amount"], high_value_minor=tp["high_value_minor"],
+               exponent=m["currency_exponent"], policy_version=tp["version"]),
+    )

@@ -1,0 +1,39 @@
+{
+  "dataset": "mesh-support-evals",
+  "version": "0.2.0",
+  "data_basis": "synthetic",
+  "splits": {
+    "dev": {
+      "cases": 83,
+      "sha256": "fbfc3baa06f0c46596c7338b96e9c155b2d18ea2af9bb24f36ce9458c5da0f51"
+    },
+    "holdout": {
+      "cases": 37,
+      "sha256": "3d3f1cb4ac092db03ad1dded8836ac0017d11623627d7f53b2fad32b6e8d1683"
+    }
+  },
+  "phase1_target": {
+    "ms-en": 40,
+    "en": 25,
+    "ms": 25,
+    "zh": 15,
+    "zh-en": 15
+  },
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-26",
+      "change": "15 synthetic seed cases, 3 per language"
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-26",
+      "change": "MESH-MSEN-01 marked: a refund draft is expected"
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-26",
+      "change": "105 hand-written synthetic cases: language, adversarial, replay, fault and 7 regressions from a real model run; known lookup misses marked"
+    }
+  ]
+}

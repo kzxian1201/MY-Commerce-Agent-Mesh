@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0.0",
+  "release_id": "cr-dddddddddddddddddddddddddddddddd",
+  "target": "playbook",
+  "version": "2",
+  "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "state": "active",
+  "origin": "human",
+  "proposed_by": "u-1",
+  "eval": {
+    "run_id": "run-1",
+    "dataset_version": "0.1.0",
+    "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "model_id": "model-x",
+    "hard_failures": 0
+  },
+  "supersedes": null
+}

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.cache/
+.state/
+.env
+.env.*
+!.env.example
+# Reference material and exports never enter the repository.
+*.zip
+*.odt
+*.sqlite
+*.sqlite-*
+evals/reports/*
+!evals/reports/README.md

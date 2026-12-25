@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mesh:contracts/error/1.0.0",
+  "title": "Error",
+  "description": "Error as returned across a core boundary. Codes come from contracts/errors.json. Internal exception text never crosses the boundary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code"],
+  "properties": {
+    "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$"},
+    "trace_id": {"type": "string", "pattern": "^tr-[0-9a-f]{32}$"}
+  }
+}

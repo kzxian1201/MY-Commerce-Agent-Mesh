@@ -1,0 +1,14 @@
+[project]
+name = "my-commerce-agent-mesh"
+version = "0.1.0"
+description = "Engineering template: guarded multi-core agent federation for multichannel commerce."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "evals/conformance"]
+pythonpath = [".", "cores"]
+addopts = "-q --strict-markers --import-mode=importlib"

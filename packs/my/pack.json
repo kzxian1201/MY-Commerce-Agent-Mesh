@@ -1,0 +1,17 @@
+{
+  "pack_id": "my",
+  "market": "MY",
+  "currency": "MYR",
+  "currency_exponent": 2,
+  "status": "development",
+  "data_basis": "synthetic",
+  "channels": "channels.json",
+  "policies": ["policies/shop_policies.json"],
+  "promotions": ["promotions/vouchers.json"],
+  "fixed_replies": "lexicon/fixed_replies.json",
+  "triage_policy": "triage_policy.json",
+  "detectors": "packs.my.pii:DETECTORS",
+  "claim_rules": "packs.my.claims:RULES",
+  "injection_rules": "packs.my.injection:RULES",
+  "triage_rules": "packs.my.triage:RULES"
+}

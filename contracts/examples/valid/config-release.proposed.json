@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "release_id": "cr-dddddddddddddddddddddddddddddddd",
+  "target": "playbook",
+  "version": "2",
+  "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "state": "proposed",
+  "origin": "offline_miner",
+  "proposed_by": "u-1",
+  "supersedes": null
+}

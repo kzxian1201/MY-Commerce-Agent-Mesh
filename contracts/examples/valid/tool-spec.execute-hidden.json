@@ -1,0 +1,18 @@
+{
+  "name": "refund.execute",
+  "version": "1.0.0",
+  "core_id": "knowledge",
+  "description": "Find active shop policy.",
+  "risk_tier": "execute",
+  "model_exposable": false,
+  "roles": [
+    "owner"
+  ],
+  "phases": [],
+  "args_schema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "timeout_ms": 2000,
+  "on_timeout": "unknown_no_retry"
+}

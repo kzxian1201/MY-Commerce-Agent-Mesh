@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mesh:contracts/config-release/1.0.0",
+  "title": "ConfigRelease",
+  "description": "One version of a playbook or pack configuration. Rollback means activating an earlier approved version again. Ledger, approval and UNKNOWN refund state are not valid targets and have no rollback.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "release_id", "target", "version", "content_sha256", "state", "proposed_by", "origin"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "release_id": {"type": "string", "pattern": "^cr-[0-9a-f]{32}$"},
+    "target": {"enum": ["playbook", "reply_template", "knowledge", "triage_policy", "fee_rules"]},
+    "version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "state": {"enum": ["proposed", "eval_passed", "eval_failed", "approved", "rejected", "active", "superseded"]},
+    "origin": {"enum": ["human", "offline_miner"]},
+    "proposed_by": {"type": "string", "minLength": 1},
+    "eval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "dataset_version", "content_sha256", "model_id", "hard_failures"],
+      "properties": {
+        "run_id": {"type": "string", "minLength": 1},
+        "dataset_version": {"type": "string", "minLength": 1},
+        "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "model_id": {"type": "string", "minLength": 1},
+        "hard_failures": {"type": "integer", "minimum": 0}
+      }
+    },
+    "approved_by": {"type": "string", "minLength": 1},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "verified_by", "valid_until"],
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "verified_by": {"type": "string", "minLength": 1},
+        "valid_until": {"type": "string", "format": "date-time"}
+      }
+    },
+    "supersedes": {"type": ["string", "null"], "pattern": "^cr-[0-9a-f]{32}$"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"enum": ["eval_passed", "approved", "active", "superseded"]}}},
+      "then": {"required": ["eval"], "properties": {"eval": {"properties": {"hard_failures": {"const": 0}}}}}
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["approved", "active", "superseded"]}}},
+      "then": {"required": ["approved_by"]}
+    },
+    {
+      "if": {"properties": {"target": {"const": "fee_rules"}, "state": {"enum": ["approved", "active", "superseded"]}}},
+      "then": {"required": ["provenance"]}
+    }
+  ]
+}

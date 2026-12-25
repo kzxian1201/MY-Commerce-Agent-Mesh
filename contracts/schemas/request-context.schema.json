@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mesh:contracts/request-context/1.0.0",
+  "title": "RequestContext",
+  "description": "Minted by the edge only. Never parsed from caller payloads. The set of usable markets, channels and locales is limited by the pack registry, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "trace_id", "tenant_id", "shop_id", "actor_id", "role", "market", "channel_id", "locale", "phase", "audience", "issued_at", "expires_at"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "trace_id": {"type": "string", "pattern": "^tr-[0-9a-f]{32}$"},
+    "tenant_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "shop_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "actor_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "role": {"enum": ["viewer", "agent", "finance_approver", "owner"]},
+    "market": {"type": "string", "pattern": "^[A-Z]{2}$"},
+    "channel_id": {"type": "string", "pattern": "^ch_[a-z0-9]{2,30}$"},
+    "locale": {"type": "string", "pattern": "^([a-z]{2}-[A-Z]{2}|mixed)$"},
+    "phase": {"enum": ["intake", "escalated"]},
+    "audience": {"type": "string", "pattern": "^[a-z][a-z_]{1,31}$", "description": "Id of the only core that may accept this token."},
+    "issued_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"}
+  }
+}

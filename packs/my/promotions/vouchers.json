@@ -1,0 +1,4 @@
+[
+  {"code": "SYN5", "version": "1", "synthetic": true, "channel_ids": ["*"], "valid_from": "2026-12-01T00:00:00+08:00", "valid_until": "2027-01-01T00:00:00+08:00", "funded_by": "seller", "min_spend_minor": 5000, "fixed_minor": 500, "rate_bps": null, "cap_minor": null, "stack_group": "shop"},
+  {"code": "SYNPCT10", "version": "1", "synthetic": true, "channel_ids": ["ch_01", "ch_02"], "valid_from": "2026-12-01T00:00:00+08:00", "valid_until": "2027-01-01T00:00:00+08:00", "funded_by": "platform", "min_spend_minor": 0, "fixed_minor": null, "rate_bps": 1000, "cap_minor": 800, "stack_group": "platform"}
+]

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mesh:contracts/tool-spec/1.0.0",
+  "title": "ToolSpec",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "core_id", "description", "risk_tier", "model_exposable", "roles", "phases", "args_schema", "timeout_ms", "on_timeout"],
+  "properties": {
+    "name": {"type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$"},
+    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "core_id": {"type": "string", "pattern": "^[a-z][a-z_]{1,31}$"},
+    "description": {"type": "string", "minLength": 1, "maxLength": 500},
+    "risk_tier": {"enum": ["read", "draft", "handoff", "execute"]},
+    "model_exposable": {"type": "boolean"},
+    "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["viewer", "agent", "finance_approver", "owner"]}},
+    "phases": {"type": "array", "uniqueItems": true, "items": {"enum": ["intake", "escalated"]}},
+    "args_schema": {"type": "object"},
+    "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 60000},
+    "on_timeout": {"enum": ["error", "unknown_no_retry"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"risk_tier": {"const": "execute"}}},
+      "then": {"properties": {"model_exposable": {"const": false}, "phases": {"maxItems": 0}, "on_timeout": {"const": "unknown_no_retry"}}}
+    },
+    {
+      "if": {"properties": {"risk_tier": {"const": "draft"}}},
+      "then": {"properties": {"phases": {"items": {"const": "intake"}}, "on_timeout": {"const": "unknown_no_retry"}, "roles": {"items": {"enum": ["agent", "finance_approver", "owner"]}}}}
+    }
+  ]
+}

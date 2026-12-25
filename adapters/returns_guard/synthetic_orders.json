@@ -1,0 +1,5 @@
+[
+  {"tenant_id": "t-demo", "shop_id": "shop-a", "order_id": "SYN-1001", "captured_minor": 12000},
+  {"tenant_id": "t-demo", "shop_id": "shop-a", "order_id": "SYN-1002", "captured_minor": 5990},
+  {"tenant_id": "t-demo", "shop_id": "shop-b", "order_id": "SYN-2001", "captured_minor": 8800}
+]

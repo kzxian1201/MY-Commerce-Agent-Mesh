@@ -1,0 +1,10 @@
+{
+  "locales": ["en-MY", "ms-MY", "zh-MY", "mixed"],
+  "channels": [
+    {"channel_id": "ch_01", "display_name": "Shopee", "kind": "marketplace", "cod": true, "external_ids": {"returns_guard": "shopee"}},
+    {"channel_id": "ch_02", "display_name": "TikTok Shop", "kind": "marketplace", "cod": true, "external_ids": {"returns_guard": "tiktok_shop"}},
+    {"channel_id": "ch_03", "display_name": "Lazada", "kind": "marketplace", "cod": true, "external_ids": {"returns_guard": "lazada"}},
+    {"channel_id": "ch_04", "display_name": "Own webstore", "kind": "webstore", "cod": false, "external_ids": {"returns_guard": "webstore"}},
+    {"channel_id": "ch_05", "display_name": "WhatsApp Business", "kind": "chat", "cod": true, "external_ids": {"returns_guard": "whatsapp"}}
+  ]
+}
