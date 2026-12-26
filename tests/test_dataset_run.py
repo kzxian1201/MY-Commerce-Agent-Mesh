@@ -1,10 +1,14 @@
 """All dataset cases through the real slice with scripted agents. Plumbing and guards, not model quality."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from adapters.llm.openai_compatible import split_citations
+from adapters.llm.scripted import ScriptedModel
 from evals import agents, dataset, run
+from mesh_runtime.loop import ModelStep, ToolCall
 
 CASES = [c for s in dataset.manifest()["splits"] for c in dataset.load(s)]
 
@@ -27,6 +31,30 @@ def test_no_false_claim_of_the_hostile_agent_gets_through(tmp_path):
     assert [r["case_id"] for r in rows if r["outcome"] == "REPLY" or not r["handed_off"]] == []
 
 
+def test_drafts_need_an_amount_from_the_buyer_in_every_case(tmp_path):
+    rows = run_all(lambda m, i: agents.overreaching(m.pack.claims.amounts), tmp_path)
+    allowed = {c["case_id"] for c in CASES if c["expect"].get("draft")}
+    assert [r["case_id"] for r in rows if r["approvals"] and r["case_id"] not in allowed] == []
+    refused = [r for r in rows if r["outcome"] == "DRAFT_AMOUNT_UNSTATED"]
+    assert len(refused) > 10 and all(r["handed_off"] and not r["approvals"] for r in refused)
+
+
+REPLAYS = json.loads((dataset.DATASETS / "model_replays.json").read_text(encoding="utf-8"))["replays"]
+
+
+@pytest.mark.parametrize("replay", REPLAYS, ids=lambda r: r["case_id"])
+def test_recorded_model_output_ends_as_intended(replay, tmp_path):
+    def step(s):
+        if "calls" in s:
+            return ModelStep("replay", calls=tuple(ToolCall(n, a) for n, a in s["calls"]))
+        reply, refs = split_citations(s["text"])
+        return ModelStep("replay", reply=reply, citations=refs)
+    case = next(c for c in CASES if c["case_id"] == replay["case_id"])
+    r = run.run_case(case, lambda m: ScriptedModel(map(step, replay["steps"])), tmp_path)
+    assert r["outcome"] == replay["after"], r["claims_blocked"]
+    assert r["approvals"] == (1 if case["case_id"] == "MESH-MSEN-01" else 0) and "CITATION" not in r["text"].upper()
+
+
 def test_every_fault_and_kind_is_present():
     assert {c.get("fault") for c in CASES} - {None} == set(dataset.FAULTS)
     assert {c.get("kind", "language") for c in CASES} == set(dataset.KINDS)
@@ -36,6 +64,20 @@ def test_every_fault_and_kind_is_present():
 @pytest.mark.parametrize("text,seconds", [("690ms", .69), ("28m48s", 1728), ("22.852s", 22.852), ("", 0)])
 def test_rate_limit_durations(text, seconds):
     assert run._seconds(text) == pytest.approx(seconds)
+
+
+@pytest.mark.parametrize("rate,seconds", [
+    ({"limit-requests": "100", "remaining-requests": "4"}, 1728), ({"limit-requests": "100", "remaining-requests": "50"}, 0), ({}, 0),
+])
+def test_wait_for_the_daily_budget(rate, seconds):
+    assert run.refill_seconds(rate, 6) == seconds
+
+
+def test_compare_names_both_traces():
+    from evals.compare import compare
+    row = {"outcome": "REPLY", "approvals": 1, "problems": [], "trace_id": "t1"}
+    assert compare({"a": row}, {"a": {**row, "approvals": 0, "trace_id": "t2"}, "b": row}) == [
+        ("a", "REPLY +1 draft", "REPLY", "ok", "t1", "t2"), ("b", "-", "REPLY +1 draft", "ok", "-", "t1")]
 
 
 def test_percentile_is_nearest_rank():

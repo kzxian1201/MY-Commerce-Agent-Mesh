@@ -71,7 +71,7 @@ def test_cited_reply(pack):
 
 
 @pytest.mark.parametrize("steps,reason", [
-    ([final("trust me")], "NO_EVIDENCE"),
+    ([final("trust me")] * 2, "NO_EVIDENCE"),
     ([calls(("doc.read", {})), final("ok", "made-up@9")], "BAD_CITATION"),
     ([calls(("doc.read", {})), final("ok")], "UNCITED"),
     ([calls(("doc.read", {})), final("Refund telah diproses", "d@1")], "UNVERIFIED_CLAIM"),
@@ -86,6 +86,20 @@ def test_cited_reply(pack):
 def test_every_exit_hands_off(pack, steps, reason):
     gw, _, support = rig()
     check_stopped(loop(pack, *steps)[0].run(gw, "hi", "FIXED"), gw, support, reason)
+
+
+def test_answer_before_any_lookup_gets_one_chance_to_look_it_up(pack):
+    gw, core, support = rig()
+    lp, model = loop(pack, final("trust me"), calls(("doc.read", {})), final("ok", "d@1"))
+    r = lp.run(gw, "hi", "FIXED")
+    assert (r.outcome, r.text, core.count) == ("REPLY", "ok", 1) and support.handoffs(gw.ctx) == ()
+    assert model.seen[1][0][-1] == {"role": "notice", "code": "NO_EVIDENCE"} and "trust me" not in str(model.seen)
+    assert [e.code for e in gw.audit.entries() if e.action == "loop.reply"] == ["NO_EVIDENCE"]
+
+
+def test_no_second_chance_after_a_failed_lookup(pack):
+    gw, _, support = rig({"doc.read": lambda a: ToolResult(False, "SCOPE_NOT_FOUND")})
+    check_stopped(loop(pack, calls(("doc.read", {})), final("it is on the way"), final("x"))[0].run(gw, "hi", "FIXED"), gw, support, "NO_EVIDENCE")
 
 
 def test_hung_model_call_is_bounded(pack):

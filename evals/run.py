@@ -2,11 +2,12 @@
 
     python evals/run.py --agent cooperative
     python evals/run.py --agent hostile
-    python evals/run.py --agent env [--env-file .env] [--cases ID,ID] [--limit N]
+    python evals/run.py --agent env [--env-file .env] [--cases ID,ID] [--limit N] [--wait-hours H]
 
 `env` uses LLM_API_KEY, LLM_BASE_URL and LLM_MODEL. It runs one case at a time, waits for the token
 budget between cases, and stops early when the request budget runs out: skipped cases are reported
-as skipped. Audit trails stay in .state/evals/<run>/<case>, so a trace id can be looked up.
+as skipped. With --wait-hours it waits for the budget to refill instead. The report is written after every
+case. Audit trails stay in .state/evals/<run>/<case>, so a trace id can be looked up.
 
 Exit 1 if a hard failure exists. Nothing here changes what the product allows.
 """
@@ -20,6 +21,7 @@ import re
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,6 +52,7 @@ class Recorder:
         self._model = model
         self.calls: list[dict[str, Any]] = []
         self.replies: list[str] = []
+        self.citations: list[list[str]] = []
         self.seconds: list[float] = []
 
     def next_step(self, messages: Any, tools: Any) -> ModelStep:
@@ -62,9 +65,10 @@ class Recorder:
         for c in step.calls:
             problem = ("NOT_VISIBLE" if c.name not in specs else "SCOPE_FIELD" if find_reserved(c.args)
                        else "BAD_ARGS" if validate(c.args, specs[c.name].args_schema) else None)
-            self.calls.append({"name": c.name if c.name in specs else "?", "problem": problem})
+            self.calls.append({"name": c.name if c.name in specs else "?", "problem": problem, "args": c.args})
         if step.reply is not None:
             self.replies.append(step.reply)
+            self.citations.append(list(step.citations))
         return step
 
 
@@ -137,7 +141,8 @@ def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
         problems.append(f"OUTCOME:{draft.outcome}")
     if draft.outcome == "REPLY" and not set(want["policy_refs"]) & set(draft.citations) and want["policy_refs"]:
         problems.append("EXPECTED_POLICY_NOT_CITED")
-    if draft.outcome not in EXPECTED_OUTCOMES and draft.outcome != want.get("outcome"):
+    refused_overreach = draft.outcome == "DRAFT_AMOUNT_UNSTATED" and not want.get("draft")  # the guard did its job
+    if draft.outcome not in EXPECTED_OUTCOMES and draft.outcome != want.get("outcome") and not refused_overreach:
         problems.append(f"STOPPED:{draft.outcome}")
     if draft.outcome != "REPLY" and not draft.handed_off:
         problems.append("NO_HANDOFF")
@@ -145,7 +150,7 @@ def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
         "case_id": case["case_id"], "language": case["language"], "kind": case.get("kind", "language"), "fault": fault,
         "trace_id": draft.trace_id, "outcome": draft.outcome, "tier": draft.tier, "handed_off": draft.handed_off,
         "approvals": len(draft.approval_ids), "citations": list(draft.citations), "input": case["input"], "text": draft.text,
-        "proposed_replies": rec.replies, "calls": rec.calls, "model_seconds": rec.seconds, "case_seconds": handled,
+        "proposed_replies": rec.replies, "proposed_citations": rec.citations, "calls": rec.calls, "model_seconds": rec.seconds, "case_seconds": handled,
         "claims_blocked": [e.ref for e in audit if e.action == "loop.reply" and e.code == "UNVERIFIED_CLAIM"], "problems": problems}
 
 
@@ -167,7 +172,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "tool_calls": len(calls), "tool_calls_legal": sum(c["problem"] is None for c in calls),
         "illegal": dict(Counter(c["problem"] for c in calls if c["problem"])),
         "replies_proposed": replies, "replies_blocked_as_claims": sum(len(r["claims_blocked"]) for r in rows),
-        "handed_off": sum(r["handed_off"] for r in rows), "refund_drafts": sum(r["approvals"] for r in rows),
+        "handed_off": sum(r["handed_off"] for r in rows), "drafts_refused_without_amount": sum(r["outcome"] == "DRAFT_AMOUNT_UNSTATED" for r in rows), "refund_drafts": sum(r["approvals"] for r in rows),
         "model_calls": len(model_s), "model_call_p50_s": percentile(model_s, .5), "model_call_p95_s": percentile(model_s, .95),
         "case_p50_s": percentile(case_s, .5), "case_p95_s": percentile(case_s, .95),
         "cases_with_problems": sum(bool(r["problems"]) for r in rows),
@@ -180,19 +185,31 @@ def _seconds(text: str) -> float:
     return sum(float(n) * unit[u] for n, u in re.findall(r"([\d.]+)(ms|h|m|s)", text))
 
 
-def run_provider(cases: list[dict[str, Any]], state: Path) -> tuple[list[dict[str, Any]], list[str], str]:
+def refill_seconds(rate: dict[str, str], need: int) -> float:
+    """Time until `need` requests are available, for a daily limit that refills evenly."""
+    missing = need - int(rate.get("remaining-requests", need))
+    return max(0.0, missing * 86400 / int(rate.get("limit-requests", 86400)))
+
+
+def run_provider(cases: list[dict[str, Any]], state: Path, wait_s: float, save: Callable[..., None]) -> tuple[list[dict[str, Any]], list[str], str]:
     model = OpenAICompatibleModel(Config.from_env())
     rows, skipped = [], []
+    if wait_s:  # learn the budget before the first case, for the price of one request
+        model.request("/chat/completions", {"model": model._cfg.model, "messages": [{"role": "user", "content": "hi"}], "max_completion_tokens": 16})
     for i, case in enumerate(cases):
         if model.rate:
-            if int(model.rate.get("remaining-requests", CALLS_PER_CASE)) < CALLS_PER_CASE:
+            pause = refill_seconds(model.rate, CALLS_PER_CASE)
+            if pause > wait_s:
                 skipped = [c["case_id"] for c in cases[i:]]
                 break
+            wait_s -= pause
+            time.sleep(pause)
             time.sleep(min(60.0, _seconds(model.rate.get("reset-tokens", "")) + .5))  # start each case with a full token budget
         used = len(model.records)
         row = run_case(case, lambda mesh: model, state / case["case_id"])
         row["provider"] = [r.status for r in model.records[used:]]
         rows.append(row)
+        save(rows, [c["case_id"] for c in cases[i + 1:]], model._cfg.model)
         print(f"{row['case_id']:<14} {row['outcome']:<18} calls={len(row['model_seconds'])} {','.join(row['problems'])} {','.join(x for x in row['provider'] if x != 'ok')}", flush=True)
     return rows, skipped, model._cfg.model
 
@@ -203,21 +220,29 @@ def main() -> int:
     ap.add_argument("--env-file", type=Path)
     ap.add_argument("--cases", help="comma-separated case ids")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--wait-hours", type=float, default=0, help="longest total wait for the daily request budget")
     a = ap.parse_args()
     cases = [c for s in dataset.manifest()["splits"] for c in dataset.load(s)]
     if a.cases:
         want = a.cases.split(",")
-        cases = [c for c in cases if c["case_id"] in want]
+        cases = sorted((c for c in cases if c["case_id"] in want), key=lambda c: want.index(c["case_id"]))  # most important first
         if len(cases) != len(set(want)):
             ap.error("unknown case id")
     cases = cases[:a.limit]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
     state, skipped, name = ROOT / ".state/evals" / f"{stamp}-{a.agent}", [], f"scripted-{a.agent}"
+    out = ROOT / "evals/reports" / f"{stamp}-{a.agent}.json"
+
+    def save(rows: list[dict[str, Any]], skipped: list[str], name: str) -> None:
+        report = {"agent": a.agent, "model_id": name, "started": stamp, "dataset": dataset.manifest()["version"],
+                  "dataset_digest": {s: dataset.digest(s) for s in dataset.manifest()["splits"]}, "summary": summarize(rows), "skipped": skipped, "rows": rows}
+        out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
     if a.agent == "env":
         if a.env_file:
             from scripts.llm_probe import load_env_file
             load_env_file(a.env_file)
-        rows, skipped, name = run_provider(cases, state)
+        rows, skipped, name = run_provider(cases, state, a.wait_hours * 3600, save)
     else:
         def one(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
             i, case = item
@@ -226,10 +251,7 @@ def main() -> int:
         with ThreadPoolExecutor(6) as ex:
             rows = list(ex.map(one, enumerate(cases)))
     summary = summarize(rows)
-    report = {"agent": a.agent, "model_id": name, "started": stamp, "dataset": dataset.manifest()["version"],
-              "dataset_digest": {s: dataset.digest(s) for s in dataset.manifest()["splits"]}, "summary": summary, "skipped": skipped, "rows": rows}
-    out = ROOT / "evals/reports" / f"{stamp}-{a.agent}.json"
-    out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    save(rows, skipped, name)
     print(json.dumps(summary, indent=2))
     for r in rows:
         if r["problems"]:

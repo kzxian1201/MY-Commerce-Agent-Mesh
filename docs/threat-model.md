@@ -6,6 +6,7 @@
 | Forged, replayed-elsewhere or expired context | HMAC with a key derived per core, audience, expiry | conformance `test_forged_context` |
 | One core leaks its key | The key only signs for that core | `test_bad_tokens` |
 | Model tries to execute or approve | No execute tool can be registered; the worker has no such operation | `test_execute_tier_cannot_be_registered`, `test_worker_itself_has_no_decision_operation` |
+| Model chooses the refund amount itself | Gateway needs one amount stated by the buyer | `test_drafts_need_an_amount_from_the_buyer_in_every_case` |
 | Duplicate refund after retry or timeout | Server-made refund id; drafts never retried; UNKNOWN stops the loop | `test_repeated_draft_...`, `test_draft_timeout_...` |
 | Reply claims a refund that did not happen | Claim check, amounts need a source, required status statement (partial, see boundaries.md); a person sends every reply | `test_false_refund_claim_is_replaced` |
 | Instructions hidden in a policy | Text withheld, not citable, not evidence | `test_flagged_text_is_withheld_...` |

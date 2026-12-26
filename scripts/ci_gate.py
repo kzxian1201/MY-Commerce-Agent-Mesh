@@ -42,6 +42,7 @@ def full_model_runs(reports: Path) -> int:
 
 
 def release_blockers() -> dict[str, list[str]]:
+    """Who can close each item, and when it counts as closed: docs/release-gates.md."""
     from evals.dataset import composition_gap, load, manifest
     from mesh_runtime.packs import load_pack
     pack = load_pack(ROOT / "packs" / "my")
@@ -53,15 +54,18 @@ def release_blockers() -> dict[str, list[str]]:
                     "(needs a provider account with a larger daily request limit)")
     if misses := [c["case_id"] for s in manifest()["splits"] for c in load(s) if c.get("lookup_miss")]:
         ours.append(f"policy lookup misses {len(misses)} known cases: {', '.join(misses)}")
+    if not pack.draft_policy.is_default:
+        ours.append("draft policy allows refund drafts without a stated amount")
     ours.append("quota counters and assets are in memory; state files have no encryption, retention or backup")
+    external.append("no data processing agreement with the model provider")
+    external.append("no identity provider for agents and approvers")
+    external.append("no managed key storage")
     if pack.status != "active" or pack.data_basis != "verified":
         external.append(f"pack my is {pack.status} with {pack.data_basis} data: a seller must supply and confirm the policies")
     external.append("no authorized seller data: commercial value is unproven (docs/boundaries.md)")
     external.append("no verified fee or tax source")
     external.append("no real channel: marketplace and chat API access needs approval by the platforms")
-    external.append("no identity provider for agents and approvers, and no managed key storage")
-    external.append("no data processing agreement with the model provider")
-    return {"code or data we can add": ours, "external or human": external}
+    return {"A. code and configuration we can close": ours, "B. external and compliance": external}
 
 
 def main() -> int:

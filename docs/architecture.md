@@ -37,7 +37,7 @@ mesh_runtime             AgentLoop (bounded) -> ToolGateway (role AND phase AND 
 
 `REPLY` requires evidence, citations that match returned references, and no unproven commitment.
 Every other outcome is a fixed reply plus a handoff: `TRIAGED`, `HANDOFF`, `NO_EVIDENCE`, `UNCITED`,
-`BAD_CITATION`, `UNVERIFIED_CLAIM`, `TOOL_OUTCOME_UNKNOWN`, `GUARD_TRIPPED`, `STEP_CAP`, `TIMEOUT`,
+`BAD_CITATION`, `DRAFT_AMOUNT_UNSTATED`, `UNVERIFIED_CLAIM`, `TOOL_OUTCOME_UNKNOWN`, `GUARD_TRIPPED`, `STEP_CAP`, `TIMEOUT`,
 `MODEL_ERROR`, `MODEL_ID_MISSING`, `QUOTA_MISSING`, `QUOTA_EXCEEDED`.
 
 Even a `REPLY` is a draft that a person sends.
@@ -56,5 +56,5 @@ process accepted but did not complete, under the original trace id. See
 - Claim, injection, triage and PII rules are patterns and will miss phrasings.
 - The external store allows one writer, so the approver opens it after the mesh releases it.
 - If a draft times out, a person must look for it in the approver queue. There is no automatic lookup.
-- The model may draft a refund for the full balance when the buyer named no amount (seen in both real runs).
-  Nothing in code stops this; it reserves the balance until a person decides.
+- A price the buyer mentions can be mistaken for the wanted refund amount. See
+  [ADR 0010](adr/0010-money-drafts-need-a-stated-amount.md).

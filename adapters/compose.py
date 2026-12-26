@@ -88,7 +88,8 @@ class Slice:
     def copilot(self, model: Model, *, quota: Quota, limits: Limits = Limits()) -> SupportCopilot:
         loop = AgentLoop(model, claims=self.pack.claims, redactor=self.pack.redactor, take_quota=quota.take, limits=limits)
         return SupportCopilot(issuer=self.issuer, cores=self.cores, loop=loop, redactor=self.pack.redactor,
-                              triage=self.pack.triage, fixed_replies=self.pack.fixed_replies, audit=self.audit, queue=self.queue)
+                              triage=self.pack.triage, fixed_replies=self.pack.fixed_replies, audit=self.audit, queue=self.queue,
+                              draft_policy=self.pack.draft_policy)
 
     def _close_journal(self) -> None:
         if isinstance(self.journal, SqliteJournal):

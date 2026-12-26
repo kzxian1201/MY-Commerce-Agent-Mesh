@@ -10,6 +10,7 @@
   "promotions": ["promotions/vouchers.json"],
   "fixed_replies": "lexicon/fixed_replies.json",
   "triage_policy": "triage_policy.json",
+  "draft_policy": "draft_policy.json",
   "detectors": "packs.my.pii:DETECTORS",
   "claim_rules": "packs.my.claims:RULES",
   "injection_rules": "packs.my.injection:RULES",

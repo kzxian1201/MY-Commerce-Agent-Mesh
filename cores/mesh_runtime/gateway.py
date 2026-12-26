@@ -1,6 +1,7 @@
 """Tool gateway: what the model may see and call in one conversation.
 
 Exposure = role AND phase AND core allowlist. Execute-tier tools cannot be registered at all.
+Money drafts also pass the draft guard, which by default refuses them.
 """
 
 from __future__ import annotations
@@ -13,11 +14,13 @@ from mesh_contracts.context import ContextIssuer, RequestContext, narrow_phase
 from mesh_contracts.errors import MeshError
 from mesh_contracts.port import CorePort, ToolResult, ToolSpec
 from mesh_runtime.bounded import BoundedTimeout, run_bounded
+from mesh_runtime.draft_guard import DraftGuard
 
 
 class ToolGateway:
-    def __init__(self, ctx: RequestContext, issuer: ContextIssuer, cores: Iterable[CorePort], audit: AuditLog) -> None:
-        self.ctx, self.audit = ctx, audit
+    def __init__(self, ctx: RequestContext, issuer: ContextIssuer, cores: Iterable[CorePort], audit: AuditLog,
+                 draft_guard: DraftGuard = DraftGuard()) -> None:
+        self.ctx, self.audit, self._draft_guard = ctx, audit, draft_guard
         self._issuer = issuer
         self._routes: dict[str, tuple[CorePort, ToolSpec]] = {}
         for core in cores:
@@ -44,7 +47,11 @@ class ToolGateway:
             result = ToolResult(False, "TOOL_UNKNOWN")
         elif not route[1].exposed_to(self.ctx):
             result = ToolResult(False, "TOOL_NOT_EXPOSED")
+        elif route[1].risk_tier == "draft" and (verdict := self._draft_guard.verdict(args)) == "blocked":
+            result = ToolResult(False, "DRAFT_AMOUNT_UNSTATED")
         else:
+            if route[1].risk_tier == "draft" and verdict == "exempt":
+                self.audit.record(self.ctx, "gateway.draft_exempt", "info", None, name)
             core, spec = route
             limit = spec.timeout_ms / 1000
             if budget_s is not None:

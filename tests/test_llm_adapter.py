@@ -67,12 +67,28 @@ FINAL = "Thanks.\n\nCITATIONS: a@1, b@2"
 
 @pytest.mark.parametrize("text,reply,cites", [
     (FINAL, "Thanks.", ("a@1", "b@2")), ("ok  \n**CITATIONS:** a@1\n", "ok", ("a@1",)), ("ok\nCITATIONS: none", "ok", ()),
-    ("ok\u3002CITATIONS: a@1", "ok\u3002", ("a@1",)), ("ok.\u202fCITATIONS: a@1", "ok.", ("a@1",)), ("no line", "no line", ()), ("CITATIONS: a@1", "", ("a@1",)), ("see CITATIONS: a@1 inline", "see CITATIONS: a@1 inline", ()),
+    ("ok\u3002CITATIONS: a@1", "ok\u3002", ("a@1",)), ("ok.\u202fCITATIONS: a@1", "ok.", ("a@1",)), ("no line", "no line", ()), ("CITATIONS: a@1", "", ("a@1",)),
+    ("ok (Citations: [`a@1`, \"b@2\"])", "ok", ("a@1", "b@2")), ("ok\n\n**References**:\n- a@1\n- b@2", "ok", ("a@1", "b@2")),
+    ("\u597d\u7684\u3002\u5f15\u7528\uff1a\u3010a@1\u3011", "\u597d\u7684\u3002", ("a@1",)), ("ok CITATIONS\uff1aa\u2011b@1\u3001a-b@1", "ok", ("a-b@1",)),
+    ("ok\nCITATIONS:", "ok", ()), ("mail us at help@shop.example", "mail us at help@shop.example", ()),
 ])
 def test_final_reply(server, text, reply, cites):
     server.answer = answer(content=text)
     step = model(server).next_step([], TOOLS)
     assert (step.reply, step.citations, step.calls) == (reply, cites, ())
+
+
+@pytest.mark.parametrize("text", ["see CITATIONS: a@1 inline", "As in policy-x@2, you can return it.", "ok CITATIONS: the damage policy"])
+def test_citation_markup_never_reaches_the_buyer(server, text):
+    server.answer = answer(content=text)
+    with pytest.raises(oc.ProviderError, match="BAD_CITATION_LAYOUT"):
+        model(server).next_step([], TOOLS)
+
+
+def test_notice_becomes_a_system_message(server):
+    server.answer = answer(content="ok")
+    model(server).next_step([{"role": "buyer", "content": "hi"}, {"role": "notice", "code": "NO_EVIDENCE"}], TOOLS)
+    assert server.seen[0][2]["messages"][-1] == {"role": "system", "content": oc.NOTICE}
 
 
 def test_reply_beside_a_tool_call_is_ignored(server):

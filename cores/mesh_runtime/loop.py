@@ -69,7 +69,7 @@ class AgentLoop:
         messages: list[dict[str, Any]] = [{"role": "buyer", "content": text}]
         results: list[tuple[str, ToolResult]] = []
         model_ids: list[str] = []
-        denials = 0
+        denials, corrected = 0, False
 
         def stop(reason: str) -> LoopResult:
             handed = any(n == HANDOFF_TOOL and r.ok for n, r in results) or gateway.call(HANDOFF_TOOL, {"reason": reason}).ok
@@ -99,6 +99,11 @@ class AgentLoop:
                 reason, detail = self._reply_problem(step, results, text)
                 if reason:
                     gateway.audit.record(gateway.ctx, "loop.reply", "denied", reason, detail)
+                    if reason == "NO_EVIDENCE" and not results and not corrected:
+                        # An answer before any lookup is never used. The model may do the lookup once; then it is over.
+                        corrected = True
+                        messages.append({"role": "notice", "code": reason})
+                        continue
                     return stop(reason)
                 return LoopResult("REPLY", self._redactor(step.reply).text, step.citations, False, tuple(model_ids), tuple(results))
             if not step.calls:
@@ -111,6 +116,8 @@ class AgentLoop:
                 results.append((call.name, r))
                 if r.code == "TOOL_OUTCOME_UNKNOWN":
                     return stop("TOOL_OUTCOME_UNKNOWN")  # never retried; a human resolves it
+                if r.code == "DRAFT_AMOUNT_UNSTATED":
+                    return stop(r.code)  # a person asks the buyer or drafts it; the model gets no second guess
                 if call.name == HANDOFF_TOOL and r.ok:
                     return stop("HANDOFF")
                 denials += not r.ok

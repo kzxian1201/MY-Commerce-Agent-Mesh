@@ -9,6 +9,7 @@
   "CONTEXT_UNKNOWN_CHANNEL": "Channel id is not declared by the market pack.",
   "CONTEXT_UNKNOWN_LOCALE": "Locale is not declared by the market pack.",
   "CONTEXT_WRONG_AUDIENCE": "Context token was minted for another core.",
+  "DRAFT_AMOUNT_UNSTATED": "The buyer did not state exactly one readable amount that matches the draft.",
   "ENVELOPE_INVALID": "Inbound message does not match the envelope schema.",
   "EXTERNAL_DENIED": "External core refused with a code that is not in this registry.",
   "EXTERNAL_UNAVAILABLE": "External core process is not running.",

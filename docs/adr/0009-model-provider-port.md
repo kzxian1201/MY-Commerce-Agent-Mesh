@@ -11,7 +11,9 @@ Status: accepted, 2026-12-26
 3. HTTPS only, redirects refused, errors reduced to short codes. The key is in no message, log or report.
 4. Tools are offered with `tool_choice: auto`. The final reply is plain text whose last line
    lists citations. With a JSON reply, `openai/gpt-oss-120b` often called a tool named `JSON` that does not
-   exist and the provider answered 400. A missing citation line is not repaired; the loop refuses the reply.
+   exist and the provider answered 400. The layout of that line is normalized
+   (brackets, bullets, labels, dashes); the refs are not. A missing or wrong ref is refused by the loop, and
+   citation markup left in the text is an error, so buyers never see it.
 5. `LLM_JUDGE_MODEL` is for offline analysis only. A test fails if cores, adapters or packs mention it.
    It never releases a refund, a reply or a gate.
 

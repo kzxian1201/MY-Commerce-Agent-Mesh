@@ -58,10 +58,21 @@ def test_message_to_approval_queue_under_one_trace(tmp_path):
 
 
 def test_false_refund_claim_is_replaced(mesh):
-    r, *_ = handle(mesh, calls(("policy.lookup", {"query": "rosak"})), calls(("refund.draft", {**DRAFT[1], "amount_minor": 100})),
-                   final("Refund RM1 telah diproses ya kak!", "damaged-item@2"))
+    r, *_ = handle(mesh, calls(("policy.lookup", {"query": "rosak"})), calls(("refund.draft", DRAFT[1])),
+                   final("Refund RM45 telah diproses ya kak!", "damaged-item@2"))
     assert r.outcome == "UNVERIFIED_CLAIM" and r.handed_off and r.text == mesh.pack.fixed_replies["mixed"]
     assert len(r.approval_ids) == 1  # the draft stays visible to people
+
+
+@pytest.mark.parametrize("text,amount", [
+    ("order SYN-1002 tak nak, can return?", 5990), ("SYN-1002 rosak, refund RM10", 5990), ("SYN-1002 rosak, refund RM10 or RM12", 1000),
+])
+def test_amount_the_buyer_did_not_state_never_reaches_the_ledger(mesh, ctx, text, amount):
+    left = rg_call(mesh, ctx, "order.balance", {"order_id": "SYN-1002"}).value
+    r, _, c = handle(mesh, calls(("refund.draft", {"order_id": "SYN-1002", "amount_minor": amount, "reason": "r"})), final("x"), text=text)
+    assert (r.outcome, r.handed_off, r.approval_ids, r.text) == ("DRAFT_AMOUNT_UNSTATED", True, (), mesh.pack.fixed_replies["mixed"])
+    assert rg_call(mesh, ctx, "order.balance", {"order_id": "SYN-1002"}).value == left
+    assert "tool.refund.draft" not in {e.action for e in mesh.audit.entries(c.trace_id)}  # the core was not called
 
 
 def test_high_tier_never_calls_the_model(mesh):

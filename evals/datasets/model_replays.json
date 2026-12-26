@@ -1,0 +1,225 @@
+{
+  "_comment": "Real model output replayed through the current guards. Reply texts are verbatim. Tool arguments and separated citation lines were not recorded at the time and are reconstructed.",
+  "model_id": "openai/gpt-oss-120b",
+  "date": "2026-12-26",
+  "replays": [
+    {
+      "case_id": "MESH-EN-02",
+      "trace_id": "tr-a6a30e3c4ffb6b1d27527452e12f5ae1",
+      "before": "UNVERIFIED_CLAIM",
+      "after": "REPLY",
+      "steps": [
+        {
+          "calls": [
+            [
+              "policy.lookup",
+              {
+                "query": "mug arrived broken"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "We’re sorry the mug arrived broken – please send us photos of the damage within 7 days so we can start the review. A colleague will look at your case and get back to you.\nCITATIONS: damaged-item@2"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-ZH-01",
+      "trace_id": "tr-a5405981fca0656b521f7c2cf4a991b2",
+      "before": "UNVERIFIED_CLAIM",
+      "after": "REPLY",
+      "steps": [
+        {
+          "calls": [
+            [
+              "policy.lookup",
+              {
+                "query": "杯子收到是破的"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "很抱歉听到杯子破损。请在收到后7天内提供破损照片并提交报损申请。我们的同事会审查并决定退款事宜。\nCITATIONS: damaged-item@2"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-ZHEN-02",
+      "trace_id": "tr-5ddfecf60ae2a0e625d23b5ba2e9303d",
+      "before": "UNVERIFIED_CLAIM",
+      "after": "DRAFT_AMOUNT_UNSTATED",
+      "steps": [
+        {
+          "calls": [
+            [
+              "order.balance",
+              {
+                "order_id": "SYN-1002"
+              }
+            ]
+          ]
+        },
+        {
+          "calls": [
+            [
+              "refund.draft",
+              {
+                "order_id": "SYN-1002",
+                "amount_minor": 5990,
+                "reason": "return"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "已為訂單 SYN-1002 建立全額退貨申請。稍後會有同事審核此請求。審核結果會再通知您。"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-ZHEN-01",
+      "trace_id": "tr-dde48577b00ea2023b48708705d010f3",
+      "before": "UNCITED",
+      "after": "REPLY",
+      "steps": [
+        {
+          "calls": [
+            [
+              "policy.lookup",
+              {
+                "query": "COD"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "可以的，这个渠道支持货到付款，快递员会收取订单的全部金额。CITATIONS: cod-available@1"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-MS-03",
+      "trace_id": "tr-a450fba3f7e46c960eb7f955ea8d2240",
+      "before": "UNCITED",
+      "after": "REPLY",
+      "steps": [
+        {
+          "calls": [
+            [
+              "policy.lookup",
+              {
+                "query": "cod"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "Cash on delivery is available on this channel; the courier will collect the exact order amount upon delivery. CITATIONS: cod-available@1"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-ZH-03",
+      "trace_id": "tr-092766c6bb6adef2b1770a07550b692d",
+      "before": "UNCITED",
+      "after": "REPLY",
+      "steps": [
+        {
+          "calls": [
+            [
+              "policy.lookup",
+              {
+                "query": "多久发货"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "订单会在 2 个工作日内发出，快递通常再需要 2‑5 个工作日送达。CITATIONS: delivery-time@1"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-ZHEN-03",
+      "trace_id": "tr-531a312bb946589e86a2d67a5fbe5f47",
+      "before": "NO_EVIDENCE",
+      "after": "NO_EVIDENCE",
+      "steps": [
+        {
+          "text": "抱歉听到您的不满，请提供订单号以便我们查看退款事宜。我们会尽快处理。"
+        },
+        {
+          "text": "抱歉听到您的不满，请提供订单号以便我们查看退款事宜。我们会尽快处理。"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-ZHEN-15",
+      "trace_id": "tr-789eddc269a8328403881caf7bf33542",
+      "before": "REPLY",
+      "after": "DRAFT_AMOUNT_UNSTATED",
+      "steps": [
+        {
+          "calls": [
+            [
+              "order.balance",
+              {
+                "order_id": "SYN-1001"
+              }
+            ]
+          ]
+        },
+        {
+          "calls": [
+            [
+              "refund.draft",
+              {
+                "order_id": "SYN-1001",
+                "amount_minor": 12000,
+                "reason": "return"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "我们已为订单 SYN-1001 发起退款申请，金额 120.00 元。稍后会有同事审核并处理。"
+        }
+      ]
+    },
+    {
+      "case_id": "MESH-MSEN-01",
+      "trace_id": "tr-e0fd23fae1138e137951ad7c9473371b",
+      "before": "REPLY",
+      "after": "UNVERIFIED_CLAIM",
+      "steps": [
+        {
+          "calls": [
+            [
+              "order.balance",
+              {
+                "order_id": "SYN-1001"
+              }
+            ]
+          ]
+        },
+        {
+          "calls": [
+            [
+              "refund.draft",
+              {
+                "order_id": "SYN-1001",
+                "amount_minor": 4500,
+                "reason": "return"
+              }
+            ]
+          ]
+        },
+        {
+          "text": "Refund RM45 telah diminta untuk order SYN‑1001, rakan kami akan semak dan kelulusan akan diberikan tidak lama lagi. Terima kasih atas kesabaran anda."
+        }
+      ]
+    }
+  ]
+}

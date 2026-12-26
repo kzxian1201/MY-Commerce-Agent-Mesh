@@ -80,6 +80,13 @@ def test_release_needs_three_full_clean_runs_on_this_dataset(tmp_path):
     assert ci_gate.full_model_runs(tmp_path) == 3
 
 
+def test_a_draft_exemption_blocks_a_release(monkeypatch):
+    from mesh_runtime.draft_guard import DraftPolicy
+    assert not any("draft policy" in b for b in ci_gate.release_blockers()["A. code and configuration we can close"])
+    monkeypatch.setattr(DraftPolicy, "is_default", False)
+    assert any("draft policy" in b for b in ci_gate.release_blockers()["A. code and configuration we can close"])
+
+
 def test_dataset_edit_turns_red(monkeypatch):
     from evals import dataset
     original = dataset.load

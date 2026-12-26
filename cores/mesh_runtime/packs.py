@@ -11,11 +11,12 @@ from typing import Any
 
 from mesh_contracts.context import ScopeRegistry
 from mesh_contracts.errors import MeshError
+from mesh_runtime.draft_guard import MODES, DraftPolicy
 from mesh_runtime.text_guard import ClaimChecker, Redactor, Screener
 from mesh_runtime.triage import Triage
 
 KEYS = {"pack_id", "market", "currency", "currency_exponent", "status", "data_basis", "channels", "policies", "promotions",
-        "fixed_replies", "triage_policy", "detectors", "claim_rules", "injection_rules", "triage_rules"}
+        "fixed_replies", "triage_policy", "draft_policy", "detectors", "claim_rules", "injection_rules", "triage_rules"}
 _REF = re.compile(r"[a-z_][\w.]*:[A-Za-z_]\w*")
 
 
@@ -34,6 +35,7 @@ class Pack:
     screener: Screener
     claims: ClaimChecker
     triage: Triage
+    draft_policy: DraftPolicy
 
 
 def _bad(why: str) -> MeshError:
@@ -73,12 +75,19 @@ def load_pack(pack_dir: Path) -> Pack:
     tp, rules = _json(pack_dir, m["triage_policy"]), _code(m["triage_rules"])
     if set(tp) != {"version", "high_value_minor"} or type(tp["high_value_minor"]) is not int or tp["high_value_minor"] <= 0:
         raise _bad("triage_policy")  # exact keys: an auto-approve flag cannot be added by data
+    dp = _json(pack_dir, m["draft_policy"])
+    shops = dp.get("allow_shops")
+    if set(dp) != {"version", "unstated_amount", "allow_shops"} or dp["unstated_amount"] not in MODES or not isinstance(shops, list):
+        raise _bad("draft_policy")
+    if not all(isinstance(s, dict) and set(s) == {"tenant", "shop"} and all(isinstance(v, str) and v for v in s.values()) for s in shops):
+        raise _bad("draft_policy: allow_shops")
+    claims = ClaimChecker(_code(m["claim_rules"]), rules["amount"], m["currency_exponent"])
     return Pack(
         m["pack_id"], m["status"], m["data_basis"], m["currency"],
         ScopeRegistry(m["market"], frozenset(ids), frozenset(locales)), tuple(ch["channels"]),
         tuple(p for f in m["policies"] for p in _json(pack_dir, f)), tuple(p for f in m["promotions"] for p in _json(pack_dir, f)),
-        replies, Redactor(_code(m["detectors"])), Screener(_code(m["injection_rules"])), 
-        ClaimChecker(_code(m["claim_rules"]), rules["amount"], m["currency_exponent"]),
+        replies, Redactor(_code(m["detectors"])), Screener(_code(m["injection_rules"])),  claims,
         Triage(rules["high"], rules["review"], rules["amount"], high_value_minor=tp["high_value_minor"],
                exponent=m["currency_exponent"], policy_version=tp["version"]),
+        DraftPolicy(dp["unstated_amount"], ((s["tenant"], s["shop"]) for s in shops), claims.amounts),
     )
