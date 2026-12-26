@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from datetime import datetime
+from itertools import zip_longest
 from typing import Any
 
 from mesh_contracts.context import RequestContext
@@ -84,6 +85,8 @@ def _hit(keyword: str, query: str) -> bool:
 
 
 class KnowledgeCore(CorePort):
+    buyer_text_tools = frozenset({"policy.lookup"})
+
     def __init__(self, key: bytes, policies: Iterable[dict[str, Any]], promotions: Iterable[dict[str, Any]], *,
                  normalize: Callable[[str], str], screen: Callable[[str], tuple[str, ...]], **kw: Any) -> None:
         super().__init__("knowledge", key, SPECS, **kw)
@@ -97,12 +100,18 @@ class KnowledgeCore(CorePort):
                 and _dt(row["valid_from"]) <= self._clock() and (end is None or self._clock() < end))
 
     def _dispatch(self, ctx: RequestContext, token: str, name: str, args: dict[str, Any]) -> ToolResult:
-        return self._lookup(ctx, args["query"]) if name == "policy.lookup" else self._promotion(ctx, args)
+        return self._lookup(ctx, args["query"], args["buyer_text"]) if name == "policy.lookup" else self._promotion(ctx, args)
 
-    def _lookup(self, ctx: RequestContext, query: str) -> ToolResult:
-        q = self._normalize(query).lower()
+    def _ranked(self, ctx: RequestContext, text: str) -> list[dict[str, Any]]:
+        q = self._normalize(text).lower()
         scored = [(sum(_hit(k, q) for k in p["keywords"]), p) for p in self._policies if self._live(p, ctx)]
-        hits = [p for s, p in sorted(scored, key=lambda x: (-x[0], x[1]["policy_id"])) if s][:3]
+        return [p for s, p in sorted(scored, key=lambda x: (-x[0], x[1]["policy_id"])) if s]
+
+    def _lookup(self, ctx: RequestContext, query: str, buyer_text: str = "") -> ToolResult:
+        """Search with the model's query and with the buyer's own words. A model tends to rewrite the question
+        into words the index does not have. Results alternate, so neither side can crowd out the other."""
+        both = zip_longest(self._ranked(ctx, query), self._ranked(ctx, buyer_text))
+        hits = list({(p["policy_id"], p["version"]): p for pair in both for p in pair if p}.values())[:3]
         docs, refs, withheld = [], [], 0
         for p in hits:
             if self._screen(p["text"]):

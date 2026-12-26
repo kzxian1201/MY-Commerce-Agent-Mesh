@@ -65,6 +65,8 @@ Handler = Callable[[RequestContext, dict[str, Any]], ToolResult]
 
 
 class CorePort:
+    buyer_text_tools: frozenset[str] = frozenset()  # tools that also get the buyer's own (redacted) words from the gateway
+
     def __init__(self, core_id: str, key: bytes, specs: Iterable[dict[str, Any]], *,
                  audit: AuditLog | None = None, clock: Clock = utc_now) -> None:
         self.core_id = core_id
@@ -77,7 +79,7 @@ class CorePort:
                 raise MeshError("TOOL_SPEC_INVALID", spec.name)
             self.tools[spec.name] = spec
 
-    def call(self, token: str, name: str, args: Any) -> ToolResult:
+    def call(self, token: str, name: str, args: Any, *, buyer_text: str = "") -> ToolResult:
         ctx: RequestContext | None = None
         # Unverified names are not logged verbatim: they are caller-controlled text.
         action = f"tool.{name}" if isinstance(name, str) and name in self.tools else "tool.?"
@@ -91,6 +93,8 @@ class CorePort:
             reject_reserved(args)
             if validate(args, spec.args_schema):
                 raise MeshError("TOOL_BAD_ARGS")
+            if name in self.buyer_text_tools:  # added after validation: the closed schema refuses it as a model argument
+                args = {**args, "buyer_text": buyer_text}
             result = self._dispatch(ctx, token, name, args)
         except MeshError as e:
             result = ToolResult(False, e.code)

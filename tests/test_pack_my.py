@@ -72,6 +72,30 @@ def test_replies_of_a_real_model():
     asked, real = "refund RM45 SYN-1001?", PROBES["real_model"]
     assert all(PACK.claims(t, ["refund.drafted"], asked) for t in real["must_catch"])
     assert [t for t in real["must_allow"] if PACK.claims(t, [], asked)] == []
+    assert [t for t in real["must_allow_after_a_draft"] if PACK.claims(t, ["refund.drafted"], asked)] == []
+
+
+CONTACT = PROBES["contact"]
+CONTACT_RULES = {"CONTACT_UNCITED", "ADDRESS_UNCITED"}
+
+
+@pytest.mark.parametrize("text", CONTACT["must_catch"])
+def test_contact_points_outside_the_cited_policy_are_caught(text):
+    assert CONTACT_RULES & set(PACK.claims(text, [], "", [CONTACT["cited"]])) and CONTACT_RULES & set(PACK.claims(text, []))
+
+
+@pytest.mark.parametrize("text", CONTACT["must_allow"])
+def test_replies_without_a_new_contact_point_pass(text):
+    assert PACK.claims(text, [], "", [CONTACT["cited"]]) == ()
+
+
+@pytest.mark.parametrize("row", CONTACT["covered_by_source"], ids=lambda r: r["reply"][:20])
+def test_a_cited_policy_covers_only_the_contact_point_it_names(row):
+    assert (not PACK.claims(row["reply"], [], "", [row["cited"]])) == row["ok"]
+
+
+def test_no_shipped_policy_is_blocked_by_its_own_text():
+    assert [p["policy_id"] for p in PACK.policies if CONTACT_RULES & set(PACK.claims(p["text"], [], "", [p["text"]]))] == []
 
 
 @pytest.mark.parametrize("text", ["\u5df2\u7d93\u70ba\u60a8\u9000\u6b3e", "\u9322\u5df2\u9000\u7d66\u60a8", "\u9084\u7d66\u4f60\u4e86", "Your refund will be processed today", "Approval will come soon",

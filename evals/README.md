@@ -3,8 +3,8 @@
 | Path | Content | Status |
 |---|---|---|
 | `datasets/` | 120 synthetic cases, pinned by `manifest.json` | Active |
-| `datasets/claim_probes.json` | False and honest replies, some from a real model | Active |
-| `datasets/model_replays.json` | Nine recorded real-model turns replayed through the current guards; needs no provider | Active |
+| `datasets/claim_probes.json` | False and honest replies, some from a real model, and contact points with and without a source | Active |
+| `datasets/model_replays.json` | 13 recorded real-model turns and 20 recorded policy queries, replayed through the current guards; needs no provider | Active |
 | `conformance/` | One test suite run against every core | Active |
 | `faults/`, `assertions/` | Fault scenarios and reply assertions for model runs | Superseded by `run.py`, which injects faults per case |
 | `reports/` | Local run output, git-ignored | Written by `run.py` |
@@ -63,6 +63,21 @@ What the traces and an offline replay of the recorded queries show:
 
 This is a selected subset. It does not count towards the three complete runs of the release gate. Compare runs with
 `evals/compare.py`.
+
+### Changes after the third run, checked offline only
+
+The figures above describe the run as it was. No model has been run since. See
+[ADR 0011](../docs/adr/0011-buyer-words-in-lookup-and-cited-contact-points.md).
+
+- Lookup also uses the buyer's words. All 20 recorded queries now find exactly the expected policy, including the
+  four misses, and still nothing where no policy applies. Whether the model then writes a good reply is not known.
+- `NO_EVIDENCE` is now `NO_TOOL_CALLED`, `NO_RESULT_FOUND` or `LOOKUP_FAILED`. Old reports keep the old code. In the
+  third run all three `NO_EVIDENCE` cases would be `NO_RESULT_FOUND`. When no policy is expected, `run.py` no longer
+  counts that outcome as a problem, so problem counts of older and newer runs are not directly comparable.
+- The ZH-15 reply is now stopped (`CONTACT_UNCITED`). The MSEN-40 and MSEN-21 replies pass.
+- The claim rules were compared with the previous version on about 1100 generated variants of false claims. Only
+  "will be processed after a review" and "approval will be decided" became allowed.
+- The contact probes were written together with the rules. They show consistency, not a detection rate.
 
 ### Notes
 

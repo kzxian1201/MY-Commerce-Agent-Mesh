@@ -28,7 +28,9 @@ class SupportCopilot:
         return self._queue.get(ctx, ctx.trace_id) or self._queue.put(ctx, self._draft(ctx, text))
 
     def _draft(self, ctx: RequestContext, text: str) -> DraftReply:
-        gateway = ToolGateway(ctx, self._issuer, self._cores, self._audit, self._draft_policy(ctx, text))
+        # The model provider is an external party: personal data is removed before the call.
+        redacted = self._redactor(text).text
+        gateway = ToolGateway(ctx, self._issuer, self._cores, self._audit, self._draft_policy(ctx, text), redacted)
         t = self._triage(text)
         self._audit.record(ctx, "support.triage", "info", None, f"{t.tier}:{','.join(t.reasons)}:{t.policy_version}")
         fixed = self._fixed[ctx.locale]
@@ -37,8 +39,7 @@ class SupportCopilot:
             return DraftReply(ctx.trace_id, AWAITING_HUMAN, "TRIAGED", t.tier, fixed, (), (), handed)
         if t.tier == REVIEW:
             gateway.narrow("escalated", ",".join(t.reasons))
-        # The model provider is an external party: personal data is removed before the call.
-        r = self._loop.run(gateway, self._redactor(text).text, fixed)
+        r = self._loop.run(gateway, redacted, fixed)
         handed = r.handed_off
         if t.tier == REVIEW and not handed:
             handed = gateway.call(HANDOFF_TOOL, {"reason": "REVIEW"}).ok

@@ -83,6 +83,10 @@ class ClaimRule:
 
     With `needed_when` or `needed_if_asked` the rule is reversed: once that evidence exists, or the
     buyer's text matches, the reply as a whole must contain one of the patterns.
+
+    With `unless_cited` only the text of the cited sources excuses a match. Each pattern is one concept in
+    every language: a source that names it anywhere covers it. With `exact` the source must hold the same
+    string, as for an address.
     """
 
     patterns: tuple[re.Pattern[str], ...]
@@ -91,8 +95,14 @@ class ClaimRule:
     by_clause: bool = False
     needed_when: str | None = None
     needed_if_asked: tuple[re.Pattern[str], ...] = ()
+    unless_cited: bool = False
+    exact: bool = False
 
-    def hit(self, text: str, evidence: set[str], asked: str) -> bool:
+    def hit(self, text: str, evidence: set[str], asked: str, cited: str = "") -> bool:
+        if self.unless_cited and self.exact:
+            return any(self._found(p, text) - self._found(p, cited) for p in self.patterns)
+        if self.unless_cited:
+            return any(p.search(text) and not p.search(cited) for p in self.patterns)
         if self.needed_when is not None or self.needed_if_asked:
             applies = self.needed_when in evidence or any(p.search(asked) for p in self.needed_if_asked)
             return applies and not any(p.search(text) for p in self.patterns)
@@ -101,6 +111,10 @@ class ClaimRule:
         parts = (_CLAUSE if self.by_clause else _SENTENCE).split(text)
         return any(p.search(s) and not any(u.search(s) for u in self.unless) for s in parts for p in self.patterns)
 
+    @staticmethod
+    def _found(p: re.Pattern[str], text: str) -> set[str]:
+        return {m.group(0).lower() for m in p.finditer(text)}
+
 
 class ClaimChecker:
     """Finds commitments ("refund done", "approved") that no tool result in this run proves."""
@@ -108,10 +122,11 @@ class ClaimChecker:
     def __init__(self, rules: Mapping[str, ClaimRule], amount: Iterable[re.Pattern[str]] = (), exponent: int = 2) -> None:
         self._rules, self._amount, self._exponent = dict(rules), tuple(amount), exponent
 
-    def __call__(self, reply: str, evidence: Iterable[str], asked: str = "") -> tuple[str, ...]:
-        """`asked` is the buyer's text. Without it, rules that depend on the question do not apply."""
-        norm, have, asked = normalize(reply), set(evidence), normalize(asked)
-        return tuple(k for k, r in self._rules.items() if r.evidence not in have and r.hit(norm, have, asked))
+    def __call__(self, reply: str, evidence: Iterable[str], asked: str = "", cited: Iterable[str] = ()) -> tuple[str, ...]:
+        """`asked` is the buyer's text. Without it, rules that depend on the question do not apply.
+        `cited` holds the texts of the sources the reply cites. Without them, nothing is covered by a source."""
+        norm, have, asked, source = normalize(reply), set(evidence), normalize(asked), normalize("\n".join(cited))
+        return tuple(k for k, r in self._rules.items() if r.evidence not in have and r.hit(norm, have, asked, source))
 
     def amounts(self, text: str) -> set[int | None]:
         """Money amounts in minor units. None stands for one that cannot be read exactly."""

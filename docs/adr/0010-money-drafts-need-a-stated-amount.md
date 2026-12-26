@@ -19,7 +19,7 @@ amount, against its instructions. No money moved, but the balance was reserved u
 3. An exemption covers a missing or unclear amount only. An amount that differs from the stated one is
    always refused. Every use is audited as `gateway.draft_exempt`, and any exemption is a release blocker.
 4. A reply before any tool call is never used. The model gets one chance to look the question up, then
-   the conversation is handed off with `NO_EVIDENCE`.
+   the conversation is handed off with `NO_TOOL_CALLED` (called `NO_EVIDENCE` until ADR 0011).
 
 ## Consequences
 

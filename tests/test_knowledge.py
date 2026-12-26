@@ -22,12 +22,28 @@ def promo(**kw):
             "stack_group": "shop", **kw}
 
 
-def ask(name, args, *, policies=(), promos=(), at=START, screen=lambda t: ()):
+def ask(name, args, *, policies=(), promos=(), at=START, screen=lambda t: (), buyer_text=""):
     clock = lambda: at  # noqa: E731
     iss = ContextIssuer(MASTER, ScopeRegistry("MY", frozenset({"ch_01"}), frozenset({"mixed"})), clock=clock)
     core = KnowledgeCore(derive_key(MASTER, "knowledge"), policies, promos, normalize=str, screen=screen, clock=clock)
     ctx = iss.mint(SHOP_A, actor_id="assistant", role="agent")
-    return core.call(iss.token(ctx, "knowledge"), name, args)
+    return core.call(iss.token(ctx, "knowledge"), name, args, buyer_text=buyer_text)
+
+
+ABC = [policy(policy_id=i, keywords=[i]) for i in ("aa", "bb", "cc", "dd")]
+
+
+@pytest.mark.parametrize("query,buyer,refs", [
+    ("return policy", "aa please", ["aa@1"]), ("aa", "", ["aa@1"]), ("aa", "aa", ["aa@1"]), ("bb", "aa bb", ["bb@1", "aa@1"]),
+    ("aa bb cc", "dd", ["aa@1", "dd@1", "bb@1"]), ("dd", "aa bb cc", ["dd@1", "aa@1", "bb@1"]), ("x", "y", []),
+])
+def test_lookup_merges_the_query_and_the_buyers_words(query, buyer, refs):
+    r = ask("policy.lookup", {"query": query}, policies=ABC, buyer_text=buyer)
+    assert list(r.refs) == refs == [d["ref"] for d in r.value["documents"]]
+
+
+def test_model_cannot_supply_the_buyers_words():
+    assert ask("policy.lookup", {"query": "x", "buyer_text": "aa"}, policies=ABC).code == "TOOL_BAD_ARGS"
 
 
 @pytest.mark.parametrize("at,found", [(START - timedelta(seconds=1), False), (START, True), (END - timedelta(seconds=1), True), (END, False)])

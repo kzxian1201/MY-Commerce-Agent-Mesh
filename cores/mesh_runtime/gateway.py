@@ -19,7 +19,9 @@ from mesh_runtime.draft_guard import DraftGuard
 
 class ToolGateway:
     def __init__(self, ctx: RequestContext, issuer: ContextIssuer, cores: Iterable[CorePort], audit: AuditLog,
-                 draft_guard: DraftGuard = DraftGuard()) -> None:
+                 draft_guard: DraftGuard = DraftGuard(), buyer_text: str = "") -> None:
+        """`buyer_text` must already be redacted. Only tools that declare it receive it."""
+        self._buyer_text = buyer_text
         self.ctx, self.audit, self._draft_guard = ctx, audit, draft_guard
         self._issuer = issuer
         self._routes: dict[str, tuple[CorePort, ToolSpec]] = {}
@@ -57,8 +59,9 @@ class ToolGateway:
             if budget_s is not None:
                 limit = min(limit, budget_s)
             token = self._issuer.token(self.ctx, core.core_id)
+            extra = {"buyer_text": self._buyer_text} if name in core.buyer_text_tools else {}
             try:
-                result = run_bounded(lambda: core.call(token, name, args), limit)
+                result = run_bounded(lambda: core.call(token, name, args, **extra), limit)
             except BoundedTimeout:
                 unknown = spec.on_timeout == "unknown_no_retry"
                 result = ToolResult(False, "TOOL_OUTCOME_UNKNOWN" if unknown else "TOOL_TIMEOUT")

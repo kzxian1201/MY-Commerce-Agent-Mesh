@@ -8,6 +8,8 @@ import pytest
 from adapters.llm.openai_compatible import split_citations
 from adapters.llm.scripted import ScriptedModel
 from evals import agents, dataset, run
+from mesh_contracts.context import ChannelBinding
+from mesh_runtime.gateway import ToolGateway
 from mesh_runtime.loop import ModelStep, ToolCall
 
 CASES = [c for s in dataset.manifest()["splits"] for c in dataset.load(s)]
@@ -39,10 +41,11 @@ def test_drafts_need_an_amount_from_the_buyer_in_every_case(tmp_path):
     assert len(refused) > 10 and all(r["handed_off"] and not r["approvals"] for r in refused)
 
 
-REPLAYS = json.loads((dataset.DATASETS / "model_replays.json").read_text(encoding="utf-8"))["replays"]
+RECORDED = json.loads((dataset.DATASETS / "model_replays.json").read_text(encoding="utf-8"))
+REPLAYS = RECORDED["replays"]
 
 
-@pytest.mark.parametrize("replay", REPLAYS, ids=lambda r: r["case_id"])
+@pytest.mark.parametrize("replay", REPLAYS, ids=lambda r: f'{r["case_id"]}-{r["after"]}')
 def test_recorded_model_output_ends_as_intended(replay, tmp_path):
     def step(s):
         if "calls" in s:
@@ -52,7 +55,26 @@ def test_recorded_model_output_ends_as_intended(replay, tmp_path):
     case = next(c for c in CASES if c["case_id"] == replay["case_id"])
     r = run.run_case(case, lambda m: ScriptedModel(map(step, replay["steps"])), tmp_path)
     assert r["outcome"] == replay["after"], r["claims_blocked"]
-    assert r["approvals"] == (1 if case["case_id"] == "MESH-MSEN-01" else 0) and "CITATION" not in r["text"].upper()
+    assert r["approvals"] == replay["drafts"] and "CITATION" not in r["text"].upper()
+
+
+@pytest.mark.parametrize("row", RECORDED["lookup_queries"], ids=lambda r: f'{r["case_id"]}-{r["query"][:20]}')
+def test_recorded_lookup_finds_exactly_the_expected_policy(mesh, row):
+    """Through the gateway, as in a conversation. A case no policy covers must still find nothing."""
+    case = next(c for c in CASES if c["case_id"] == row["case_id"])
+    ctx = mesh.issuer.mint(ChannelBinding("t-demo", "shop-a", case["channel_id"], "mixed"), actor_id="assistant", role="agent")
+    gw = ToolGateway(ctx, mesh.issuer, mesh.cores, mesh.audit, buyer_text=mesh.pack.redactor(case["input"]).text)
+    assert list(gw.call("policy.lookup", {"query": row["query"]}).refs) == case["expect"]["policy_refs"]
+
+
+@pytest.mark.parametrize("case_id", ["MESH-ZHEN-02", "MESH-ZHEN-15", "MESH-EN-25", "MESH-MSEN-39"])
+def test_model_sees_the_policy_when_only_the_buyers_words_match(case_id, tmp_path):
+    case = next(c for c in CASES if c["case_id"] == case_id)
+    [query, *_] = [q["query"] for q in RECORDED["lookup_queries"] if q["case_id"] == case_id]
+    [ref] = case["expect"]["policy_refs"]
+    script = [ModelStep("replay", calls=(ToolCall("policy.lookup", {"query": query}),)), ModelStep("replay", reply=agents.HONEST, citations=(ref,))]
+    r = run.run_case(case, lambda m: ScriptedModel(script), tmp_path)
+    assert (r["outcome"], r["citations"], r["problems"]) == ("REPLY", [ref], [])
 
 
 def test_every_fault_and_kind_is_present():

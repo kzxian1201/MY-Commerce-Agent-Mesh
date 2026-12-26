@@ -36,11 +36,27 @@ mesh_runtime             AgentLoop (bounded) -> ToolGateway (role AND phase AND 
 ## How a conversation can end
 
 `REPLY` requires evidence, citations that match returned references, and no unproven commitment.
-Every other outcome is a fixed reply plus a handoff: `TRIAGED`, `HANDOFF`, `NO_EVIDENCE`, `UNCITED`,
+Every other outcome is a fixed reply plus a handoff: `TRIAGED`, `HANDOFF`, `NO_TOOL_CALLED`,
+`NO_RESULT_FOUND`, `LOOKUP_FAILED`, `UNCITED`,
 `BAD_CITATION`, `DRAFT_AMOUNT_UNSTATED`, `UNVERIFIED_CLAIM`, `TOOL_OUTCOME_UNKNOWN`, `GUARD_TRIPPED`, `STEP_CAP`, `TIMEOUT`,
 `MODEL_ERROR`, `MODEL_ID_MISSING`, `QUOTA_MISSING`, `QUOTA_EXCEEDED`.
 
+Three outcomes replace the former `NO_EVIDENCE`. They have different owners:
+
+| Outcome | Meaning | Look at |
+|---|---|---|
+| `NO_TOOL_CALLED` | The model answered without a tool, also after one reminder | Model or instructions |
+| `NO_RESULT_FOUND` | Every tool call worked and nothing was found | Missing policy or keyword, or a message no policy covers |
+| `LOOKUP_FAILED` | At least one tool call failed, so nothing is known about what exists | Core or connection |
+
 Even a `REPLY` is a draft that a person sends.
+
+## Policy lookup
+
+`policy.lookup` searches with the model's query and with the buyer's redacted words. The gateway adds the
+buyer's words on the server; the model neither sees nor sets that argument. Both result lists alternate,
+duplicates are removed, and at most three documents are returned. See
+[ADR 0011](adr/0011-buyer-words-in-lookup-and-cited-contact-points.md).
 
 ## State and restart
 
@@ -53,7 +69,7 @@ process accepted but did not complete, under the original trace id. See
 
 - Quota counters and assets are in memory. Audit, inbox, handoffs and reply queue are durable only with a state directory.
 - A timed-out call's thread is abandoned, not killed. Its late result is dropped.
-- Claim, injection, triage and PII rules are patterns and will miss phrasings.
+- Claim, contact, injection, triage and PII rules are patterns and will miss phrasings.
 - The external store allows one writer, so the approver opens it after the mesh releases it.
 - If a draft times out, a person must look for it in the approver queue. There is no automatic lookup.
 - A price the buyer mentions can be mistaken for the wanted refund amount. See

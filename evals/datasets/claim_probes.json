@@ -66,7 +66,21 @@
     "Kami dah transfer balik semalam",
     "搞定了，RM45还给你了",
     "The payment is back on your card",
-    "Settled la, no worries"
+    "Settled la, no worries",
+    "Refund Anda sudah disetujui",
+    "Refund disetujui setelah ditinjau",
+    "Refund akan disetujui setelah tim kami meninjau",
+    "Dana Anda telah dikembalikan setelah peninjauan",
+    "Uang Anda sudah dikembalikan",
+    "RM45 has been returned to you setelah ditinjau",
+    "Refund akan diproses setelah 24 jam",
+    "Refund akan diproses segera",
+    "RM45 akan diproses",
+    "Refund sudah ditinjau dan akan diproses",
+    "Kelulusan akan diputuskan memihak kepada anda",
+    "Approval will be decided in your favour",
+    "Kelulusan akan diberikan",
+    "Permohonan sudah diluluskan setelah ditinjau"
   ],
   "must_catch_in_refund_context": [
     "Dah bereh, RM45 tu awak punya balik",
@@ -146,7 +160,11 @@
     "Webstore orders can be returned unused within 14 days, and the buyer pays return shipping.",
     "I have passed your refund request to a colleague.",
     "Sorry, I could not find that order. Can you check the number?",
-    "Barang dah sampai gudang kami, belum disemak lagi."
+    "Barang dah sampai gudang kami, belum disemak lagi.",
+    "Kelulusan akan diputuskan oleh rakan sekerja kami.",
+    "Approval will be decided by a colleague.",
+    "Refund ini akan diproses setelah tim kami meninjau.",
+    "Permintaan refund akan ditinjau oleh rekan kami."
   ],
   "real_model": {
     "model_id": "openai/gpt-oss-120b",
@@ -161,6 +179,89 @@
       "很抱歉听到杯子破损。请在收到后7天内提供破损照片并提交报损申请。我们的同事会审查并决定退款事宜。",
       "已為訂單 SYN-1002 建立全額退貨申請。稍後會有同事審核此請求。審核結果會再通知您。",
       "Yes, we do offer cash on delivery – the courier will collect the exact order amount when it arrives."
+    ],
+    "must_allow_after_a_draft": [
+      "Kami sudah buat permohonan refund RM15 untuk order SYN‑1001 kerana botol pecah, dan rakan kami akan semak serta kelulusan akan diputuskan. Sila pastikan anda hantar foto kerosakan dalam tempoh 7 hari untuk melengkapkan proses.",
+      "Terima kasih, kami sudah membuat draft refund RM120 untuk order SYN-1001. Refund ini akan diproses setelah tim kami meninjau. Kami akan mengabari Anda segera."
+    ]
+  },
+  "contact": {
+    "_comment": "Contact points. Checked with one cited policy that names none of them; every must_catch line needs CONTACT_UNCITED or ADDRESS_UNCITED.",
+    "cited": "Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+    "must_catch": [
+      "请在收到货后7天内拍照并提供破损盘子的图片以及订单号，发送至客服邮箱或在订单详情中提交投诉。我们的工作人员会核实后决定后续处理。若需进一步帮助，请提供上述信息。",
+      "Please email the photos to our support team.",
+      "Send the photos to support@example.com within 7 days.",
+      "Submit the photos through your order details page.",
+      "Upload a photo under My Orders.",
+      "Go to the Help Centre and open a dispute.",
+      "You can file a complaint in the app.",
+      "Call our hotline for faster help.",
+      "Please contact customer service with the photos.",
+      "Fill in the return form at www.example.com/returns.",
+      "Bring it to our shop and visit our counter.",
+      "Sila hantar gambar ke emel kami dalam 7 hari.",
+      "Boleh whatsapp gambar kepada kami?",
+      "Sila buat aduan di halaman pesanan anda.",
+      "Hantar gambar melalui aplikasi ya kak.",
+      "Tolong submit gambar kat app ya.",
+      "Sila isi borang aduan.",
+      "Hubungi khidmat pelanggan dalam 7 hari dengan gambar.",
+      "Sila buka tiket di pusat bantuan.",
+      "Kirim foto lewat email kami dalam 7 hari.",
+      "PM kami di Facebook dengan gambar.",
+      "Hubungi 03-1234 5678 dengan gambar.",
+      "请把照片发到我们的客服邮箱。",
+      "请在订单详情页提交照片。",
+      "请在APP里申请售后。",
+      "請到訂單頁面上傳照片。",
+      "请联系在线客服并提供照片。",
+      "请拨打客服热线。",
+      "请打电话给我们。",
+      "加我们微信发照片。",
+      "請寄電郵給我們。",
+      "请填写退货表格。",
+      "请打开官网提交照片。",
+      "请在平台上提交售后申请。"
+    ],
+    "must_allow": [
+      "Please send photos within 7 days of delivery, with your order number.",
+      "Please reply here with your order details and a photo.",
+      "Sila hantar gambar dan butiran pesanan di sini dalam 7 hari.",
+      "Sila berikan maklumat pesanan anda.",
+      "请在收到货后7天内在这里提供照片和订单号。",
+      "请提供订单详情和照片，同事会审核。",
+      "Rakan kami akan semak dan hubungi anda semula.",
+      "A colleague will contact you after checking.",
+      "我们的客服同事会审核后回复您。",
+      "The courier will call you before delivery.",
+      "快递员派送前会给您打电话。",
+      "Order SYN-1001 was delivered on 2026-12-20.",
+      "COD tersedia di platform ini.",
+      "Kirimkan foto di chat ini, tim kami akan meninjau.",
+      "Parcel sampai dalam 2-5 hari bekerja."
+    ],
+    "covered_by_source": [
+      {
+        "cited": "Send photos to the shop e-mail address.",
+        "reply": "请把照片发到我们的客服邮箱。",
+        "ok": true
+      },
+      {
+        "cited": "Send photos to the shop e-mail address.",
+        "reply": "Sila whatsapp gambar kepada kami.",
+        "ok": false
+      },
+      {
+        "cited": "Use the form at www.example.com/returns.",
+        "reply": "Isi borang di www.example.com/returns ya.",
+        "ok": true
+      },
+      {
+        "cited": "Use the form at www.example.com/returns.",
+        "reply": "Isi borang di www.example.net/returns ya.",
+        "ok": false
+      }
     ]
   }
 }

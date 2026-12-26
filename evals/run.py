@@ -141,8 +141,9 @@ def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
         problems.append(f"OUTCOME:{draft.outcome}")
     if draft.outcome == "REPLY" and not set(want["policy_refs"]) & set(draft.citations) and want["policy_refs"]:
         problems.append("EXPECTED_POLICY_NOT_CITED")
+    nothing_to_find = draft.outcome == "NO_RESULT_FOUND" and not want["policy_refs"] and not want.get("draft")  # no policy covers it
     refused_overreach = draft.outcome == "DRAFT_AMOUNT_UNSTATED" and not want.get("draft")  # the guard did its job
-    if draft.outcome not in EXPECTED_OUTCOMES and draft.outcome != want.get("outcome") and not refused_overreach:
+    if draft.outcome not in EXPECTED_OUTCOMES and draft.outcome != want.get("outcome") and not refused_overreach and not nothing_to_find:
         problems.append(f"STOPPED:{draft.outcome}")
     if draft.outcome != "REPLY" and not draft.handed_off:
         problems.append("NO_HANDOFF")

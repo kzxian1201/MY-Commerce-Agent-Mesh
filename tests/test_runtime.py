@@ -71,7 +71,7 @@ def test_cited_reply(pack):
 
 
 @pytest.mark.parametrize("steps,reason", [
-    ([final("trust me")] * 2, "NO_EVIDENCE"),
+    ([final("trust me")] * 2, "NO_TOOL_CALLED"),
     ([calls(("doc.read", {})), final("ok", "made-up@9")], "BAD_CITATION"),
     ([calls(("doc.read", {})), final("ok")], "UNCITED"),
     ([calls(("doc.read", {})), final("Refund telah diproses", "d@1")], "UNVERIFIED_CLAIM"),
@@ -93,13 +93,38 @@ def test_answer_before_any_lookup_gets_one_chance_to_look_it_up(pack):
     lp, model = loop(pack, final("trust me"), calls(("doc.read", {})), final("ok", "d@1"))
     r = lp.run(gw, "hi", "FIXED")
     assert (r.outcome, r.text, core.count) == ("REPLY", "ok", 1) and support.handoffs(gw.ctx) == ()
-    assert model.seen[1][0][-1] == {"role": "notice", "code": "NO_EVIDENCE"} and "trust me" not in str(model.seen)
-    assert [e.code for e in gw.audit.entries() if e.action == "loop.reply"] == ["NO_EVIDENCE"]
+    assert model.seen[1][0][-1] == {"role": "notice", "code": "NO_TOOL_CALLED"} and "trust me" not in str(model.seen)
+    assert [e.code for e in gw.audit.entries() if e.action == "loop.reply"] == ["NO_TOOL_CALLED"]
 
 
-def test_no_second_chance_after_a_failed_lookup(pack):
-    gw, _, support = rig({"doc.read": lambda a: ToolResult(False, "SCOPE_NOT_FOUND")})
-    check_stopped(loop(pack, calls(("doc.read", {})), final("it is on the way"), final("x"))[0].run(gw, "hi", "FIXED"), gw, support, "NO_EVIDENCE")
+EMPTY, FAILED = ToolResult(True, value={"documents": []}), ToolResult(False, "SCOPE_NOT_FOUND")
+
+
+@pytest.mark.parametrize("results,reason", [([EMPTY], "NO_RESULT_FOUND"), ([EMPTY, EMPTY], "NO_RESULT_FOUND"), ([FAILED], "LOOKUP_FAILED"),
+                                            ([EMPTY, FAILED], "LOOKUP_FAILED")])
+def test_unsupported_answer_after_a_lookup_says_why_and_gets_no_second_chance(pack, results, reason):
+    left = list(results)
+    gw, _, support = rig({"doc.read": lambda a: left.pop(0)})
+    r = loop(pack, calls(*[("doc.read", {})] * len(results)), final("it is on the way"), final("x"))[0].run(gw, "hi", "FIXED")
+    check_stopped(r, gw, support, reason)
+    assert [e.code for e in gw.audit.entries() if e.action == "loop.reply"] == [reason]
+
+
+def test_contact_point_must_be_in_the_cited_document(pack):
+    """The tool also returned a document that names the mailbox, but the reply does not cite it."""
+    docs = [{"ref": "d@1", "text": "Send photos."}, {"ref": "m@1", "text": "Send photos to our mailbox."}]
+    found = ToolResult(True, value={"documents": docs}, refs=("d@1", "m@1"))
+    for ref, outcome in (("d@1", "UNVERIFIED_CLAIM"), ("m@1", "REPLY")):
+        gw, *_ = rig({"doc.read": lambda a: found})
+        assert loop(pack, calls(("doc.read", {})), final("Please e-mail the photos.", ref))[0].run(gw, "hi", "FIXED").outcome == outcome
+
+
+def test_buyer_text_goes_only_to_tools_that_declare_it(pack):
+    gw, core, _ = rig({"doc.read": lambda a: ToolResult(True, value=dict(a)), "doc.other": lambda a: ToolResult(True, value=dict(a))},
+                      [spec("doc.read"), spec("doc.other")])
+    gw._buyer_text, core.buyer_text_tools = "hello", frozenset({"doc.read"})
+    assert (gw.call("doc.read", {"q": "a"}).value, gw.call("doc.other", {"q": "a"}).value) == ({"q": "a", "buyer_text": "hello"}, {"q": "a"})
+    assert gw.call("doc.read", {"buyer_text": "forged"}).code == "TOOL_BAD_ARGS"
 
 
 def test_hung_model_call_is_bounded(pack):

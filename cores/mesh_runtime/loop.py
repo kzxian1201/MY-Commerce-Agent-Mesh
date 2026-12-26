@@ -1,5 +1,10 @@
 """Bounded agent loop. Every way out except a checked reply ends in a fixed reply plus handoff.
 
+A reply that no tool result supports ends in one of three ways:
+  NO_TOOL_CALLED   the model answered without calling a tool, also after one reminder
+  NO_RESULT_FOUND  every tool call worked, but nothing was found to rely on
+  LOOKUP_FAILED    at least one call failed, so nothing is known about what exists
+
 Limits: steps, total wall clock, single model call, single tool call (gateway), denied calls.
 """
 
@@ -58,6 +63,12 @@ class LoopResult:
     results: tuple[tuple[str, ToolResult], ...] = field(default=(), repr=False)
 
 
+def _cited_texts(results: list[ToolResult], citations: tuple[str, ...]) -> list[str]:
+    """Texts of the returned documents that the reply cites."""
+    docs = [d for r in results if isinstance(r.value, dict) for d in r.value.get("documents", ())]
+    return [d["text"] for d in docs if d["ref"] in citations]
+
+
 class AgentLoop:
     def __init__(self, model: Model, *, claims: ClaimChecker, redactor: Redactor, take_quota: Callable[[RequestContext], None],
                  limits: Limits = Limits(), timer: Callable[[], float] = time.monotonic) -> None:
@@ -99,7 +110,7 @@ class AgentLoop:
                 reason, detail = self._reply_problem(step, results, text)
                 if reason:
                     gateway.audit.record(gateway.ctx, "loop.reply", "denied", reason, detail)
-                    if reason == "NO_EVIDENCE" and not results and not corrected:
+                    if reason == "NO_TOOL_CALLED" and not corrected:
                         # An answer before any lookup is never used. The model may do the lookup once; then it is over.
                         corrected = True
                         messages.append({"role": "notice", "code": reason})
@@ -133,13 +144,13 @@ class AgentLoop:
         if not step.reply or not step.reply.strip():
             return "MODEL_ERROR", "empty reply"
         if not any(r.refs or r.evidence for r in ok):
-            return "NO_EVIDENCE", ""
+            return ("NO_TOOL_CALLED" if not results else "NO_RESULT_FOUND" if len(ok) == len(results) else "LOOKUP_FAILED"), ""
         citable = {ref for r in ok for ref in r.refs}
         if not set(step.citations) <= citable:
             return "BAD_CITATION", ""
         if citable and not step.citations:
             return "UNCITED", ""
-        fired = list(self._claims(step.reply, [e for r in ok for e in r.evidence], text))
+        fired = list(self._claims(step.reply, [e for r in ok for e in r.evidence], text, _cited_texts(ok, step.citations)))
         if self._claims.unsourced_amounts(step.reply, [text, *(r.value for r in ok)]):
             fired.append("AMOUNT_UNSOURCED")
         return ("UNVERIFIED_CLAIM", ",".join(fired)) if fired else (None, "")

@@ -9,6 +9,7 @@
 | Model chooses the refund amount itself | Gateway needs one amount stated by the buyer | `test_drafts_need_an_amount_from_the_buyer_in_every_case` |
 | Duplicate refund after retry or timeout | Server-made refund id; drafts never retried; UNKNOWN stops the loop | `test_repeated_draft_...`, `test_draft_timeout_...` |
 | Reply claims a refund that did not happen | Claim check, amounts need a source, required status statement (partial, see boundaries.md); a person sends every reply | `test_false_refund_claim_is_replaced` |
+| Reply sends the buyer to an invented mailbox, form, page or number | Contact points and addresses must be in a cited policy (patterns, partial) | `test_contact_points_outside_the_cited_policy_are_caught`, replay `MESH-ZH-15` |
 | Instructions hidden in a policy | Text withheld, not citable, not evidence | `test_flagged_text_is_withheld_...` |
 | Personal data sent to a model provider | Redaction before the call and on the reply | `test_personal_data_is_removed_before_the_model` |
 | Pinned code changed locally | Git tree hash recomputed on every start | `test_changed_checkout_is_detected` |
