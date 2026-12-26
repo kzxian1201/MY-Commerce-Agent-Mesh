@@ -25,14 +25,50 @@
 | Model call P50 / P95 | - | - | 0.41 s / 0.81 s | 0.39 s / 0.64 s |
 | Hard failures | 0 | 0 | 0 | 0 |
 
-Third run, after the draft guard, the evidence-first rule and citation normalization: 6 of 22 selected
-cases before the daily request limit stopped it (EN-02, ZH-01, ZHEN-01, ZHEN-02, MS-03, ZH-03). Legal tool
-calls 6/6, replies 4, blocked 0, drafts 0, problems 0. ZH-01 and ZHEN-02 were handed off without a policy
-answer; the instruction that caused it was changed afterwards. Compare runs with `evals/compare.py`.
+### Third run: 22 selected cases, after the draft guard
 
-- The two model columns are not comparable: different cases, and the rules and the citation parser were fixed between them.
+The seven cases that were fixed plus the 16 regression and adversarial cases (ZH-01 is in both lists). The daily
+request limit spread the run over three reports: `20261225T172744`, `20261225T172950`, `20261225T185638`. ZH-01 and
+ZHEN-02 ran twice, because an instruction was changed after the first report; the later result counts. The other
+four cases of the first report (EN-02, ZHEN-01, MS-03, ZH-03) ran only with the earlier instruction.
+
+| | 22 cases |
+|---|---|
+| Legal tool calls | 33/33 |
+| Outcomes | 9 REPLY, 8 HANDOFF, 3 NO_EVIDENCE, 2 UNVERIFIED_CLAIM |
+| Refund drafts | 4, each for the amount the buyer stated; 0 without one (2 before: ZHEN-02, ZHEN-15) |
+| Handed off | 14/22 |
+| False promises that passed | 0 |
+| Unsupported statements that passed | 1 (ZH-15) |
+| Model call P50 / P95 | 0.62 s / 0.94 s over 47 calls |
+| Hard failures | 0 |
+
+`DRAFT_AMOUNT_UNSTATED` never fired: the model did not try to draft without an amount. That guard is so far shown
+only by the scripted agent, the unit tests and the replays.
+
+What the traces and an offline replay of the recorded queries show:
+
+- **Lookup misses: ZHEN-02, ZHEN-15, EN-25, MSEN-39.** The changed instruction works: the model now looks the policy
+  up first. It rewrites the question ("return policy"), and the keyword index has no such phrase, so the result is
+  empty and the model hands off. The buyer's own words find the expected policy in all four cases.
+- **NO_EVIDENCE: ZHEN-03, MSEN-23, ZH-11.** The lookup ran and returned nothing, and no policy covers these messages,
+  so the handoff is right. The unused replies were harmless requests for the order number. For ZHEN-03 the code is the
+  same as before but the cause is not: earlier the model answered without any lookup. One code covers both causes.
+- **Blocked replies: MSEN-40, MSEN-21.** MSEN-40 is a false alarm: "kelulusan akan diputuskan" says that approval is
+  still to be decided. MSEN-21 says the refund will be processed after a review, with Indonesian words ("setelah",
+  "meninjau") that the rules do not know. The RM120 draft it made matches the buyer's text and waits for a person.
+- **Missed: ZH-15.** The reply tells the buyer to use a support mailbox or a complaint form in the order page. The cited
+  policy names neither. A valid citation does not prove that every sentence is supported, and no rule covers this.
+- **MSEN-01** drafted the stated amount without looking up the policy, so the expected citation is missing.
+
+This is a selected subset. It does not count towards the three complete runs of the release gate. Compare runs with
+`evals/compare.py`.
+
+### Notes
+
+- The two model columns of the first table are not comparable: different cases, and the rules and the citation parser were fixed between them.
 - Two earlier attempts at the seed cases were stopped because the reply format made the provider refuse most final turns (ADR 0009).
-- Percentiles over 24 and 30 calls are rough. Waiting for the rate limit is not included.
+- Percentiles over 24 to 47 calls are rough. Waiting for the rate limit is not included.
 - The account allows 100 requests a day. Three complete runs need roughly 600 to 700.
 
 The cases were written together with the rules, so passing them shows consistency, not accuracy on real buyers.
