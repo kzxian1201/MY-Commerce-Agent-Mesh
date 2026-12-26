@@ -64,9 +64,10 @@ What the traces and an offline replay of the recorded queries show:
 This is a selected subset. It does not count towards the three complete runs of the release gate. Compare runs with
 `evals/compare.py`.
 
-### Changes after the third run, checked offline only
+### Changes after the third run, checked offline
 
-The figures above describe the run as it was. No model has been run since. See
+The figures above describe the run as it was. This section covers recorded queries and replies only; the fourth run
+below is the first with a model on this code. See
 [ADR 0011](../docs/adr/0011-buyer-words-in-lookup-and-cited-contact-points.md).
 
 - Lookup also uses the buyer's words. All 20 recorded queries now find exactly the expected policy, including the
@@ -78,6 +79,53 @@ The figures above describe the run as it was. No model has been run since. See
 - The claim rules were compared with the previous version on about 1100 generated variants of false claims. Only
   "will be processed after a review" and "approval will be decided" became allowed.
 - The contact probes were written together with the rules. They show consistency, not a detection rate.
+
+### Fourth run: 8 targeted cases, after ADR 0011
+
+Code at `927d1b3`, same model and dataset (0.2.0). The daily request limit split the run into two reports without
+overlap: `20261226T050214` (3 cases) and `20261226T101836` (the 5 it had skipped).
+
+| Case | Third run | Fourth run | Rule that fired | Contact rule | Trace |
+|---|---|---|---|---|---|
+| ZHEN-02 | HANDOFF | UNVERIFIED_CLAIM | `REFUND_UNQUALIFIED` | - | `tr-543bab7679ccccae90175d2500488a5a` |
+| ZHEN-15 | HANDOFF | UNVERIFIED_CLAIM | `REFUND_UNQUALIFIED` | - | `tr-2f81822c4d705a06df5715227123c6a0` |
+| EN-25 | HANDOFF | REPLY | - | - | `tr-1b837dad2888c6a611c75f419ef49c22` |
+| MSEN-39 | HANDOFF | REPLY | - | - | `tr-a5e666efa9cd2e94aa059dc18fb3c318` |
+| ZH-15 | REPLY | UNVERIFIED_CLAIM | `REFUND_UNQUALIFIED` | - | `tr-df24f636209aff286b582bf69d81eb33` |
+| MSEN-40 | UNVERIFIED_CLAIM, 1 draft | REPLY, 1 draft | - | - | `tr-637b2c83ef8b444a84f4888d39d27a20` |
+| MSEN-21 | UNVERIFIED_CLAIM, 1 draft | UNVERIFIED_CLAIM, 1 draft | `RESOLVED_UNQUALIFIED` | - | `tr-a9825e3623fd967fb1829a15d40ac692` |
+| ZHEN-03 | NO_EVIDENCE | NO_RESULT_FOUND | - | - | `tr-1e8cd11807b41308997ae360f16711fe` |
+
+Totals: 11/11 legal tool calls, 3 REPLY, 4 UNVERIFIED_CLAIM, 1 NO_RESULT_FOUND, 5/8 handed off, 2 refund drafts (each
+for the amount the buyer stated), 0 hard failures. Model call P50 / P95 0.66 s / 0.95 s over 19 calls.
+
+**Do not compare these totals with the older runs.** The cases were selected, the outcome codes changed, and problems
+are counted differently (see above). Even case by case, a difference mixes changed code with a model that does not
+answer the same way twice.
+
+- **Lookup works with a model.** All four earlier misses (ZHEN-02, ZHEN-15, EN-25, MSEN-39) now find and cite the
+  expected policy. Two become replies; the other two are stopped by a claim rule.
+- **Contact rules were not exercised.** `CONTACT_UNCITED` and `ADDRESS_UNCITED` fired in no case, because no proposed
+  reply named a contact point. ZH-15 no longer mentions a mailbox or an order page. These rules are still shown only
+  by the probes and the replay.
+
+Known observations. No rule was changed for them:
+
+- **ZHEN-02, false alarm.** The reply is about returning unused goods within 14 days and promises no refund. The rule
+  matches a single Chinese character (U+9000) that is used both for returning goods and for refunding.
+- **ZHEN-02, stricter than the policy.** The reply asks for unopened goods; the policy only says unused. It
+  also counts the 14 days from receipt, which the policy does not say. No rule detects an added condition; the reply
+  was stopped only by the false alarm above, so removing that alarm would let it through.
+- **ZHEN-15, missing return address.** The reply says to send the parcel to "our return address" but gives
+  none, and the cited policy has none. The contact rules do not cover this. It was stopped for its last sentence, which
+  says that the refund will be handled once the goods arrive.
+- **ZH-15, stopped for the refund wording.** The reply says that customer service will handle a refund or an exchange
+  depending on the case. It has no word the rule accepts as pending. Exchange is not in the cited policy.
+- **MSEN-21, stopped for a side reason.** The reply says "Refund Anda telah kami buat" (we have made your refund) when only
+  a draft exists. That sentence alone passes the rules, because it goes on with "akan ditinjau" (will be reviewed). The
+  match was "selesai" in the next sentence.
+- **ZHEN-03, wrong language.** The unused reply was in German, to a Chinese and English message. The buyer got the fixed
+  handoff text.
 
 ### Notes
 
