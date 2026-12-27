@@ -1,13 +1,14 @@
 # Needs two repository settings, because the pinned kernel lives in another repository:
 #   variable RETURNS_GUARD_REPOSITORY   owner/name of returns-guard
 #   secret   RETURNS_GUARD_TOKEN        read-only token, only if that repository is private
-# The pinned commit must also be pushed there. On 2026-12-27 it was on no remote branch, and this workflow has not run yet.
+# The pinned commit must also be on a remote branch there.
 # Without the variable the gate fails. It is not skipped, since a green run without the kernel would prove little.
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
