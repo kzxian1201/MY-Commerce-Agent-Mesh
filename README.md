@@ -5,10 +5,18 @@ Malaysia. Phase 1 covers one path only:
 
     mixed-language question -> policy/order lookup -> refund draft -> human approval queue
 
-> **Status: engineering template on synthetic data.** Articles have public Samsung codes; prices, stock, vouchers and
-> orders are invented ([lineage](packs/my/catalog/README.md)). Not connected to Samsung. No seller has supplied data, no real channel
-> is connected, one model was tried on a few synthetic cases, and no fee or tax rate is verified. Nothing here is commercially
-> validated. See [docs/boundaries.md](docs/boundaries.md).
+> **Status: engineering template on synthetic data, not for production.**
+>
+> - **Data.** Article codes and reference prices were read from public Samsung Malaysia pages (`public_web_observed`). They are not a
+>   confirmed RRP. Shop prices, stock, vouchers, orders and settlements for Shopee, Lazada, TikTok Shop and the webstore are invented
+>   (`synthetic_3pd_fixture`), not real back-office records. See the [lineage](packs/my/catalog/README.md).
+> - **Checked.** `v0.5.0-dev` passed the development gate, and [CI](https://github.com/kzxian1201/MY-Commerce-Agent-Mesh/actions/workflows/ci.yml)
+>   passed on `ddcbec2`, which adds only the CI trigger fix. Both use
+>   [`returns-reconcile-guard@340115d`](https://github.com/kzxian1201/returns-reconcile-guard/commit/340115df32584b41fc2d9c3bf3c7f091dd2a8388).
+> - **Not ready.** `--release` is blocked by design. Complete real-model runs: 0 of 3.
+>   [Blockers B1-B6](docs/evidence/2026-12-27-closing-acceptance.md#remaining-blockers) are open. No seller or real channel is connected, and
+>   nothing is commercially validated ([boundaries](docs/boundaries.md)).
+> - **Independent.** Not affiliated with or endorsed by Samsung or any marketplace. Names and trademarks belong to their owners.
 
 ## Run
 
@@ -51,3 +59,8 @@ CI is defined in `.github/workflows/ci.yml` and needs the repository variable `R
 | `sidecars/` | Phase 2+ placeholder |
 
 Start with [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/).
+
+## License
+
+[MIT](LICENSE) for the code, documents and synthetic data of this repository. It gives no rights to third-party trademarks or web pages, and does
+not cover `returns-reconcile-guard`, which is a separate repository.
