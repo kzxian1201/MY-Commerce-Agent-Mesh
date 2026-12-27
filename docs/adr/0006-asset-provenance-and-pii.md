@@ -1,6 +1,6 @@
 # ADR 0006: Asset provenance and personal data
 
-Status: accepted, 2026-12-26
+Status: accepted, 2026-12-26; storage and separation of uses extended by ADR 0013
 
 ## Decision
 

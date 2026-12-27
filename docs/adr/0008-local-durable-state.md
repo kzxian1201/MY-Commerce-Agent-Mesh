@@ -1,6 +1,6 @@
 # ADR 0008: Minimal durable state on one machine
 
-Status: accepted, 2026-12-26
+Status: accepted, 2026-12-26; assets became durable with ADR 0013
 
 ## Decision
 
@@ -24,5 +24,5 @@ Status: accepted, 2026-12-26
   first draft stays in the approver queue. Both carry the same trace id. The approver sees it; money does
   not move.
 - A message that crashes the process on every attempt is retried on every resume. There is no poison queue.
-- Quota counters and assets are still in memory. No retention, encryption at rest or backup exists.
+- Quota counters are still in memory. No retention, encryption at rest or backup exists.
 - SQLite on one machine is not a multi-instance design.

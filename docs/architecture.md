@@ -4,15 +4,18 @@
 signed raw message
    v
 adapters/channels        signature -> parse -> reject scope keys -> schema -> dedupe
+   |                     buyer_ref and conversation_ref: keyed digests of the signed account ids
    |                     ContextIssuer.mint(server-side binding): new trace_id, market from pack
    v
-mesh_support.copilot     triage -> redact -> loop -> DraftReply(awaiting_human_send)
+mesh_support.copilot     redact -> remember -> triage -> stored restriction -> loop -> DraftReply(awaiting_human_send)
    v
 mesh_runtime             AgentLoop (bounded) -> ToolGateway (role AND phase AND registered core)
    |                     one signed token per target core
    +--> support          handoff.human
    +--> knowledge        policy.lookup, promotion.check
+   +--> products         product.check (repeated before a reply is accepted)
    +--> returns_guard    order.balance, refund.status, refund.draft
+           | order directory: owner of the order, delivery date, return window
            | JSON lines over a pipe
            v
         child process: pinned returns-guard 340115d + its own store
@@ -31,14 +34,15 @@ mesh_runtime             AgentLoop (bounded) -> ToolGateway (role AND phase AND 
 | `mesh_assets` | Store redacted bytes with provenance | Store raw personal data; widen use on derivation |
 | `returns-guard` (external) | Own ledger, approvals, refunds | Be edited, imported in process, or reached through its database |
 | `mesh_evolution` (Phase 2) | Propose and activate configuration | Reach a ledger or approval store |
-| `mesh_recon` (Phase 2) | Read settlements | Write anything; conclude without verified rules |
+| `mesh_products` | Compute price, stock, limit and instalment facts | Change a price or reserve stock |
+| `mesh_recon` | List cash-on-delivery differences | Write anything; conclude without verified rules |
 
 ## How a conversation can end
 
 `REPLY` requires evidence, citations that match returned references, and no unproven commitment.
 Every other outcome is a fixed reply plus a handoff: `TRIAGED`, `HANDOFF`, `NO_TOOL_CALLED`,
 `NO_RESULT_FOUND`, `LOOKUP_FAILED`, `UNCITED`,
-`BAD_CITATION`, `DRAFT_AMOUNT_UNSTATED`, `UNVERIFIED_CLAIM`, `TOOL_OUTCOME_UNKNOWN`, `GUARD_TRIPPED`, `STEP_CAP`, `TIMEOUT`,
+`BAD_CITATION`, `DRAFT_AMOUNT_UNSTATED`, `RETURN_WINDOW_CLOSED`, `RETURN_WINDOW_UNKNOWN`, `FACT_CHANGED`, `UNVERIFIED_CLAIM`, `TOOL_OUTCOME_UNKNOWN`, `GUARD_TRIPPED`, `STEP_CAP`, `TIMEOUT`,
 `MODEL_ERROR`, `MODEL_ID_MISSING`, `QUOTA_MISSING`, `QUOTA_EXCEEDED`.
 
 Three outcomes replace the former `NO_EVIDENCE`. They have different owners:
@@ -58,6 +62,14 @@ buyer's words on the server; the model neither sees nor sets that argument. Both
 duplicates are removed, and at most three documents are returned. See
 [ADR 0011](adr/0011-buyer-words-in-lookup-and-cited-contact-points.md).
 
+## Conversation and trace
+
+A message sees up to six earlier messages of its conversation, cut by rule (ADR 0012). Tool output is never carried
+over. A conversation that triage restricted stays restricted; the mesh has no way to lift it.
+
+Audit entries follow the `trace-event` schema. `mesh_runtime.trace.replay` rebuilds tier, tools, outcome, citations and
+draft ids of one message from them.
+
 ## State and restart
 
 `Slice.handle` = inbox record, draft, reply queue, inbox done. `Slice.resume` finishes what an earlier
@@ -67,7 +79,7 @@ process accepted but did not complete, under the original trace id. See
 
 ## Known limits
 
-- Quota counters and assets are in memory. Audit, inbox, handoffs and reply queue are durable only with a state directory.
+- Quota counters are in memory. Audit, inbox, conversations, assets, handoffs and reply queue are durable only with a state directory.
 - A timed-out call's thread is abandoned, not killed. Its late result is dropped.
 - Claim, contact, injection, triage and PII rules are patterns and will miss phrasings.
 - The external store allows one writer, so the approver opens it after the mesh releases it.

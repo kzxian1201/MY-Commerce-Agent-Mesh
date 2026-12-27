@@ -8,8 +8,9 @@ and what counts as closed. Both parts must be empty before a release.
 | Item | Closed when |
 |---|---|
 | Real-model evaluation | Three complete runs on the current dataset version, zero hard failures, reported as they are. Subset runs do not count. |
-| Policy lookup misses | No case carries `lookup_miss`, without tuning on holdout cases |
-| Quota and assets in memory | Both survive a restart |
+| Policy lookup misses | No case carries `lookup_miss`, without tuning on holdout cases, and another kind of index reaches a target, set in advance, on `blind_b` in one measurement. Keywords may not be tuned on it |
+| Quota in memory | It survives a restart |
+| Judge | 20 replies labelled by a named person, 80% agreement per item, and an ADR on whether it blocks |
 | State files | Encryption at rest, retention period and a tested restore |
 | Draft policy | `unstated_amount` is `block` and `allow_shops` is empty, or the exemption has a named owner and reason |
 
@@ -28,6 +29,12 @@ No code change in this repository closes these.
 | Real seller data | A consenting seller | Two channels, one full settlement cycle each, with written permission |
 | Policies | The same seller | A named person confirms each policy; the pack becomes `active` and `verified` |
 | Fee and tax sources | Named verifier | Each rate has a source and an expiry date |
+| Buyer identity | Marketplace and chat platforms | The signed message carries a buyer id that stays the same; the link between accounts on several channels has a source |
+| Courier fees and settlements | Seller and courier | A verified rule in `fees/cod_fees.json` and one settlement cycle that reconciles |
+| Prices, limits, instalments | Merchandising | Rows in `packs/my/catalog` are no longer `synthetic_3pd_fixture` and name their source |
+| Return terms | Seller, per channel | A named person confirms them; only then may `terms_confirmed` be true |
+| Seal and activation | Seller | A source that proves them, for example photos at the courier desk or an activation check by serial number |
+| Return window | Seller | How the days are counted (from which event, calendar days or 24 hours) |
 | Channel access | Marketplace and chat platforms | API access approved for this use |
 
 Until part B is closed, the statements in [boundaries.md](boundaries.md) apply unchanged.
