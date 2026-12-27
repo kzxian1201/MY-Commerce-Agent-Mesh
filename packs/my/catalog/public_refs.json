@@ -1,0 +1,167 @@
+{
+ "_comment": "Written by scripts/catalog_refs.py --write from the structured data of public product pages. price_minor is the online price listed at observed_at. It may contain a promotion and is not a marketplace price.",
+ "refs": [
+  {
+   "sku": "SM-S948BZKBXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-s26-ultra/buy/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:27+00:00",
+   "name": "Galaxy S26 Ultra 256 GB｜12 GB Black",
+   "price_minor": 529900,
+   "page_sha256": "6d8aa3e310752e1bd83bd2e89bd5abb8829bee0469f669cdf36a16bea6fb1210"
+  },
+  {
+   "sku": "SM-S948BLBBXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-s26-ultra/buy/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:27+00:00",
+   "name": "Galaxy S26 Ultra 256 GB｜12 GB Sky Blue",
+   "price_minor": 529900,
+   "page_sha256": "acceeea7a652dbfc938a74cef1fa85c56df32336852f61eb43bb6ea83f7bce63"
+  },
+  {
+   "sku": "SM-F776BZKAXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-z-flip8/buy/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:27+00:00",
+   "name": "Galaxy Z Flip8 256 GB｜12 GB Graphite",
+   "price_minor": 489900,
+   "page_sha256": "ab359d92878f1c9401d2bcadd92b3a505e6358dca33137686d9fdc308e1b466e"
+  },
+  {
+   "sku": "SM-F776BZKEXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-z-flip8/buy/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:27+00:00",
+   "name": "Galaxy Z Flip8 512 GB｜12 GB Graphite",
+   "price_minor": 569900,
+   "page_sha256": "3a77b28615cd593081edc74b0e49913bc4c9b8ce1b428d9b382ad48fb7b94b14"
+  },
+  {
+   "sku": "SM-S741BZKBXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-s/galaxy-s26-fe-graphite-128gb-sm-s741bzkbxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:28+00:00",
+   "name": "Galaxy S26 FE",
+   "price_minor": 289900,
+   "page_sha256": "6b09cb54b5c13ebd930f00eae7d1907e10769958ee30c2547e8723c02652d048"
+  },
+  {
+   "sku": "SM-S741BZKCXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-s/galaxy-s26-fe-graphite-256gb-sm-s741bzkcxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:29+00:00",
+   "name": "Galaxy S26 FE",
+   "price_minor": 329900,
+   "page_sha256": "e1fca5329a694a5b9bd2b2b1d2907153e53546818785061601fd635511d0c4ee"
+  },
+  {
+   "sku": "SM-A576BDBUXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-a/galaxy-a57-5g-awesome-navy-512gb-sm-a576bdbuxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:30+00:00",
+   "name": "Galaxy A57 5G",
+   "price_minor": 319900,
+   "page_sha256": "21dd49fa237207bd936e2faf77b1218098c5a0eebac0c97b3429ef12f6d40a4b"
+  },
+  {
+   "sku": "SM-A185GZKLXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-a/galaxy-a18-black-128gb-sm-a185gzklxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:30+00:00",
+   "name": "Galaxy A18",
+   "price_minor": 109900,
+   "page_sha256": "5e6d262bf2f1250b3a40e79a01bef683f9650ef59c3a564d002c7aef74ef6736"
+  },
+  {
+   "sku": "SM-A185GLBLXME",
+   "url": "https://www.samsung.com/my/smartphones/galaxy-a/galaxy-a18-light-blue-128gb-sm-a185glblxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:30+00:00",
+   "name": "Galaxy A18",
+   "price_minor": 109900,
+   "page_sha256": "f31fa862836a15983e11110f5862dffe60b3c43bf61e36213c152daf37a7a173"
+  },
+  {
+   "sku": "SM-X730NZSHXME",
+   "url": "https://www.samsung.com/my/tablets/galaxy-tab-s/galaxy-tab-s11-silver-256gb-sm-x730nzshxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:30+00:00",
+   "name": "Galaxy Tab S11 Wi-Fi",
+   "price_minor": 419900,
+   "page_sha256": "67d393a670b27eac69886452b2669fc3fdc3a857f09de3b5066b3adb313caf21"
+  },
+  {
+   "sku": "SM-X133NZAEXME",
+   "url": "https://www.samsung.com/my/tablets/galaxy-tab-a/galaxy-tab-a11-gray-128gb-sm-x133nzaexme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:31+00:00",
+   "name": "Galaxy Tab A11 (Wi-Fi, 8.7\")",
+   "price_minor": 89900,
+   "page_sha256": "01d45902596115989cfb0d28047a8dbca011967533245576c54bf67ccbd47ea6"
+  },
+  {
+   "sku": "SM-L715FZSAXME",
+   "url": "https://www.samsung.com/my/watches/galaxy-watch/galaxy-watch-ultra2-titanium-silver-lte-sm-l715fzsaxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:31+00:00",
+   "name": "Galaxy Watch Ultra2",
+   "price_minor": 339900,
+   "page_sha256": "d6f0a20f6595761faee509d8fba219954c571eb77648f3eb13f7b4904eb937b6"
+  },
+  {
+   "sku": "SM-L350NZKAXME",
+   "url": "https://www.samsung.com/my/watches/galaxy-watch/galaxy-watch9-44mm-graphite-bluetooth-sm-l350nzkaxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:31+00:00",
+   "name": "Galaxy Watch9 (Bluetooth, 44 mm)",
+   "price_minor": 159900,
+   "page_sha256": "09c06f33b83bc80538722bfa69298708f20b35381d69b799351d02d3d576ec47"
+  },
+  {
+   "sku": "SM-R540NZWAXME",
+   "url": "https://www.samsung.com/my/audio-sound/galaxy-buds/galaxy-buds4-white-sm-r540nzwaxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:31+00:00",
+   "name": "Galaxy Buds4",
+   "price_minor": 69900,
+   "page_sha256": "91acab4570fca5a0f7ac7a98e94ce7f882453d0946c2d04cb9d2893a9fe7a45e"
+  },
+  {
+   "sku": "SM-R420NZAAXME",
+   "url": "https://www.samsung.com/my/audio-sound/galaxy-buds/galaxy-buds3-fe-gray-sm-r420nzaaxme/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:33+00:00",
+   "name": "Galaxy Buds3 FE",
+   "price_minor": 49900,
+   "page_sha256": "32ce3559f8519651a6f356de1cb35779e7261c31f0845d792a8f8424b5061bbd"
+  },
+  {
+   "sku": "LS27FG502EEXXS",
+   "url": "https://www.samsung.com/my/monitors/gaming/odyssey-g5-g50f-27-inch-180hz-qhd-ls27fg502eexxs/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:33+00:00",
+   "name": "27\" Odyssey G5 G50F QHD 180Hz Gaming Monitor",
+   "price_minor": 89900,
+   "page_sha256": "aa824859302ac4785b93e38acef9ffe5efe86eabc130e6c2e5555d5ea6d0532a"
+  },
+  {
+   "sku": "LS32FM701UEXXS",
+   "url": "https://www.samsung.com/my/monitors/smart/smart-monitor-m7-32-inch-4k-uhd-ls32fm701uexxs/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:33+00:00",
+   "name": "32\" Smart Monitor M7 M70F 4K Samsung Vision AI",
+   "price_minor": 178800,
+   "page_sha256": "87912b15f643feb2963fc2597ddd2a839374e424c25aebbfe28af85b8140cc14"
+  },
+  {
+   "sku": "WA80F13S5BFQ",
+   "url": "https://www.samsung.com/my/washers-and-dryers/washing-machines/wa80f-24-top-load-washer-ai-wash-ecobubble-ai-energy-mode-13kg-black-wa80f13s5bfq/",
+   "source": "public_web_observed",
+   "observed_at": "2026-12-27T05:20:33+00:00",
+   "name": "Bespoke AI Top-load Washer Ecobubble™",
+   "price_minor": 169900,
+   "page_sha256": "4f7948267329c5da49b00399a74a29c2b7256816bc0dc77a1ad390e1d9858d86"
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "public_pages_seen_on": "2026-12-27",
+ "fixtures_frozen_on": "2026-12-27",
+ "test_clock": {
+  "starts_at": "2026-12-26T04:00:00+00:00",
+  "rule": "Tests and scripted runs start at this instant and run at normal speed. It decides which vouchers and policies are valid and how old an order is. It is earlier than the page visits on purpose and never replaces observed_at."
+ },
+ "cod_fees_empty_means": "NO_RULE_VERSION",
+ "files": {
+  "catalog/public_refs.json": {
+   "data_origin": "public_web_observed",
+   "rows": 18,
+   "sha256": "97831e81518ace3bf456a83c991ce6641e1a0f7792b2942af22932962aab82f6",
+   "observed_from": "2026-12-27T05:20:27+00:00",
+   "observed_until": "2026-12-27T05:20:33+00:00"
+  },
+  "catalog/products.json": {
+   "data_origin": "synthetic_3pd_fixture",
+   "rows": 18,
+   "sha256": "8e9953c2fd098f1de2d4e9f9f516ed6f26c336921b03a31bc0c149bce21c49dd"
+  },
+  "catalog/epp.json": {
+   "data_origin": "synthetic_3pd_fixture",
+   "rows": 2,
+   "sha256": "9a1fb818bd4e0cc110bb32870f7701c5b840a284be1ffbdd2343c0a214273ce4"
+  },
+  "promotions/vouchers.json": {
+   "data_origin": "synthetic_3pd_fixture",
+   "rows": 7,
+   "sha256": "78ab302dd709d370f90e3cd90646c29f6f9f45652290718b424e50c08d21d6b9"
+  },
+  "policies/shop_policies.json": {
+   "data_origin": "synthetic_3pd_fixture",
+   "rows": 12,
+   "sha256": "8aa50ccb2af9facaaf25ebdd362138367aa4b146899cf83d56dbee614a452521"
+  },
+  "fees/cod_fees.json": {
+   "data_origin": "none_recorded",
+   "rows": 0,
+   "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  }
+ }
+}

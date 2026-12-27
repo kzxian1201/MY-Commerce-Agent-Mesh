@@ -1,0 +1,4 @@
+[
+  {"channel_id": "ch_01", "version": "2", "synthetic": true, "data_origin": "synthetic_3pd_fixture", "min_spend_minor": 100000, "months": [6, 12]},
+  {"channel_id": "ch_03", "version": "1", "synthetic": true, "data_origin": "synthetic_3pd_fixture", "min_spend_minor": 150000, "months": [6, 12, 24]}
+]

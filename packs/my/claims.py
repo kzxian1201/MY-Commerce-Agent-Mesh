@@ -14,6 +14,12 @@ Layers, from strict to loose:
 Models also answer in Indonesian. Only "will be reviewed" and "will be processed after a review" count as pending there. The word
 for "after" excuses nothing by itself: "returned after review" is a finished refund.
 
+   DAYS_UNCITED does the same for time limits: "within 14 days" must be in a cited policy, whoever said it first.
+
+5. Shopping claims (STOCK, PURCHASE, BUDGET, EPP): saying that something is available, allowed, within budget or
+   payable by instalments needs a product lookup in the same turn that proves it for that article. They look at one
+   clause and accept a negation or a condition. How a claim is tied to an article: ClaimChecker._unproven.
+
 A false alarm costs a handoff; a miss may promise money. Patterns still miss phrasings, so every
 reply stays a draft that a person sends.
 """
@@ -113,7 +119,44 @@ ADDRESSES = _rx(
     r"\b(?:https?://|www\.)[\w./?=&%#~+-]*[\w/]|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|my|sg|co|io|shop|store|link|ly)\b(?:/[\w./?=&%#~+-]*[\w/])?",
     r"(?<![\w-])\+?\d{1,3}[ -]?\d{1,4}[ -]\d{3,4}[ -]?\d{3,4}\b|(?<![\w-])\+?0\d{8,10}\b")
 
+NOT_SO = _rx(
+    r"\b(?:not|isn't|aren't|can't|cannot|unable|no longer|no stock|out of|sold out|tak|tidak|tiada|takde|belum|bukan|habis|if|whether|once|jika|kalau"
+    r"|sama ada|check|semak|needs?|perlu|minimum|at least|sekurang\w*)\b|\?",
+    "\u6ca1|\u65e0|\u4e0d|\u672a|\u552e\u7f44|\u7f3a\u8d27|\u5982\u679c|\u662f\u5426|\u5417|\u9700|\u81f3\u5c11")
+
+EPP_AFTERWARDS = _rx(r"\b(?:refund\w*|cancel\w*|batal\w*|bayaran balik)\b", "\u9000|\u53d6\u6d88")  # about an existing plan, not an offer
+
+_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "fourteen": 14, "fifteen": 15, "thirty": 30,
+          "satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "tujuh": 7, "lapan": 8, "sembilan": 9, "sepuluh": 10, "empat belas": 14, "lima belas": 15,
+          "\u4e00": 1, "\u4e24": 2, "\u4e8c": 2, "\u4e09": 3, "\u56db": 4, "\u4e94": 5, "\u516d": 6, "\u4e03": 7, "\u516b": 8, "\u4e5d": 9, "\u5341": 10, "\u5341\u56db": 14, "\u5341\u4e94": 15, "\u4e09\u5341": 30}
+_N = r"(\d{1,3}|" + "|".join(sorted(_WORDS, key=len, reverse=True)) + ")"
+_PERIOD = re.compile(rf"(?<![\w.])(?:{_N}\s*(?:-|to|or|hingga|sampai|atau|\u5230|\u81f3)\s*)?{_N}[\s-]*(?:(?:working|business|calendar|more)\s+)?"
+                     "(days?\\b|hari\\b|weeks?\\b|minggu\\b|\u4e2a?\u5de5\u4f5c\u65e5|\u5929|\u65e5\u5185|\u5468|\u4e2a?\u661f\u671f)", re.I)
+
+
+def days(text):
+    """Periods in days. "2 weeks" is 14. A model that names a time limit must have it from the policy it cites."""
+    out = set()
+    for low, high, unit in _PERIOD.findall(text):
+        week = 7 if re.match("week|minggu|\u5468|\u4e2a?\u661f", unit, re.I) else 1
+        out |= {week * (int(n) if n.isdigit() else _WORDS[n.lower()]) for n in (low, high) if n}
+    return out
+
+
 RULES = {
+    "STOCK_CLAIMED": ClaimRule(_rx(
+        r"\b(?:in stock|ready stock|got stock|sto(?:ck|k) (?:is |masih |still )?(?:ada|ready|available)|available (?:now|in stock)|ada (?:lagi )?sto(?:ck|k)"
+        r"|(?:masih|still) (?:ada|available|got)(?! (?:soalan|masalah|apa|pertanyaan|questions?)))\b",
+        "\u6709\u8d27|\u6709\u73b0\u8d27|\u6709\u5e93\u5b58|\u5e93\u5b58\u5145\u8db3"), "stock.available", unless=NOT_SO, per_subject=True),
+    "PURCHASE_CLAIMED": ClaimRule(_rx(
+        r"\b(?:you (?:can|may)|boleh|can) (?:still |lagi |also )?(?:buy|order|purchase|beli|checkout|check out)\b",
+        "\u53ef\u4ee5(?:\u518d|\u7ee7\u7eed)?(?:\u4e70|\u8d2d\u4e70|\u4e0b\u5355)"), "purchase.allowed", unless=NOT_SO, per_subject=True),
+    "BUDGET_CLAIMED": ClaimRule(_rx(
+        r"\b(?:within|under|below|fits?|in) (?:your |the )?budget\b|\b(?:dalam|bawah|muat|cukup) (?:bajet|budget)\b",
+        "\u9884\u7b97(?:\u4e4b|\u4ee5)?\u5185"), "budget.within",
+        unless=_rx(r"\b(?:not|isn't|no longer|tak|tidak|bukan|if|kalau|jika)\b", "\u4e0d\u5728|\u8d85"), per_subject=True),
+    "EPP_CLAIMED": ClaimRule(_rx(
+        r"\b(?:epp|instal?lments?|ansuran|easy payment)\b", "\u5206\u671f"), "epp.eligible", unless=NOT_SO + EPP_AFTERWARDS, per_subject=True),
     "REFUND_UNQUALIFIED": ClaimRule(_rx(
         r"\b(?:refund\w*|reimburse\w*|money|duit|wang|bayaran balik|pulangkan|dipulangkan|dikembalikan|pengembalian|uang|dana|returned to you|credited|dikreditkan|cash ?back|bayar balik|masuk balik|reversed|reversal|bank|akaun|e-?wallet|tng)\b",
         "\u9000|\u94b1|(?<!\u4ed8)\u6b3e(?!\u5f0f)|\u8fd4\u8fd8|\u5230\u8d26|\u8d26\u6237"), "refund.succeeded", unless=PENDING),
@@ -166,5 +209,6 @@ RULES = {
     "STATUS_OMITTED": ClaimRule(PENDING, "refund.succeeded", needed_when="refund.drafted"),
     "NEXT_STEP_OMITTED": ClaimRule(PENDING + NOT_DONE + CONDITION + NEXT_STEP, "refund.succeeded", needed_if_asked=ASKS_MONEY),
     "CONTACT_UNCITED": ClaimRule(CONTACTS, None, unless_cited=True),
+    "DAYS_UNCITED": ClaimRule((), None, numbers=days),
     "ADDRESS_UNCITED": ClaimRule(ADDRESSES, None, unless_cited=True, exact=True),
 }
