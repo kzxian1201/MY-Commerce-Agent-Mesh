@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [p for p in (str(ROOT), str(ROOT / "cores")) if p not in sys.path]
 
 from evals.offline import SETTINGS  # noqa: E402
-from scripts import shards  # noqa: E402
+from scripts import onboard, shards  # noqa: E402
 
 # Longest first. Contracts, tool declarations and packs are part of check_repo.
 STEPS = {
@@ -82,7 +82,9 @@ def release_blockers() -> dict[str, list[str]]:
         external.append("prices, purchase limits and instalment rules are synthetic: merchandising must supply them")
     external.append("no evidence that a real channel sends a stable, signed buyer id")
     external.append("no real channel: marketplace and chat API access needs approval by the platforms")
-    return {"A. code and configuration we can close": ours, "B. external and compliance": external}
+    seller = onboard.gate(pack, runs=full_model_runs(ROOT / "evals/reports"), runs_needed=RUNS_NEEDED)
+    return {"A. code and configuration we can close": ours, "B. external and compliance": external,
+            "C. admission of seller data (scripts/onboard.py)": [f"{k} {why}" for k, why in seller.items()]}
 
 
 def main() -> int:

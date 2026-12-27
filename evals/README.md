@@ -7,9 +7,9 @@
 | `datasets/model_replays.json` | 13 recorded real-model turns and 20 recorded policy queries, with the inputs of dataset 0.3.0 that they answered, replayed through the current guards; needs no provider | Active |
 | `datasets/scenarios.json` | T01-T16 with model scripts and expectations; played by `scenarios.py`, attacked by `mutate.py` | Active |
 | `datasets/judge_samples.json`, `judge_labels.json` | 8 synthetic replies for the advisory judge; labels are empty | Not calibrated |
-| `datasets/retrieval_probes.json` | 44 paraphrases for the policy lookup (set A), seen while the keywords were written | Active |
 | `datasets/blind_b.json` | 30 blind paraphrases (set B). Never used for keywords, cases or prompts; the first result is pinned | Active |
-| `datasets/canary.json` | 15 conversations for the canary, riskiest first | Active, no gate |
+| `datasets/micro_probes.json` | 15 probes of one request each for the canary | Active, no gate |
+| `datasets/canary.json` | 15 whole conversations for the slice profile | Active, no gate |
 | `conformance/` | One test suite run against every core | Active |
 | `faults/`, `assertions/` | Fault scenarios and reply assertions for model runs | Superseded by `run.py`, which injects faults per case |
 | `reports/` | Local run output, git-ignored | Written by `run.py` |
@@ -21,8 +21,44 @@
     python evals/scenarios.py [--only T02,T09]
     python evals/mutate.py --all
     python evals/retrieval.py
-    python evals/run.py --canary --dry-run               # scripted, no network
-    python evals/run.py --canary --env-file .env         # at most 15 requests to the real model
+    python evals/run.py --canary [--profile micro|slice|full] --dry-run    # scripted, no network
+    python evals/run.py --canary --env-file .env                           # micro, real model
+    python evals/run.py --canary --profile slice --env-file .env [--strata G1,zh] [--resume RUN]
+    python evals/budget.py [--labels]
+
+Dataset 0.6.0 moves set A out of the evaluation data: its 44 texts are the examples of the second search
+(`packs/my/retrieval`). Cases, scenarios and the blind set are unchanged.
+
+### Request budget
+
+The first canary gave 15 requests to 15 conversations. A turn of the real model needs 2.08 requests on average (39 turns: 6 with
+one, 25 with two, 7 with three, 1 with four), so 6 conversations finished, one was cut and 8 never started.
+
+| Profile | What runs | Requests in a session | Tokens | Answers |
+|---|---|---|---|---|
+| `micro` | 15 risky steps. Everything before the step is scripted | 15, at most 30; one each | stops at 45,000 | What does the model do at the guard? |
+| `slice` | Whole conversations by stratum (G1-G5, T01-T14, language, blind). Starts one only if its worst case still fits | 30, at most 60; `--resume` goes on | stops at 90,000 | Does a conversation end well? |
+| `full` | `run.py --agent env`, three times (B3) | 244 a run, 732 in all; 1053 if every turn needs three | about 870,000 in all | Release gate |
+
+At 100 requests a day the campaign takes 8 to 11 days. The token limit is checked before a request, so one request can go over
+it. The pace of 20 requests a minute is a guess, since the account's limit per minute is not known; the daily limit is read from
+the provider's answers. `--labels` collects 20 real replies for two people to label. G6 (audit) and T04, T08, T12, T15 have no
+probe: they do not depend on a decision of the model, or need a person.
+
+A probe that does not touch its guard is listed under `guard_not_reached` and proves nothing about it.
+
+### Second search
+
+Thresholds were chosen on dev and the examples (each measured with itself left out), then holdout and `blind_b` were measured
+once. It had to find more without a false find, and it did not:
+
+| | dev | holdout | blind_b | False finds |
+|---|---|---|---|---|
+| Keywords | 55/55 | 14/18 | 2/24 | 0 |
+| Keywords and character groups | 55/55 | 14/18 | 2/24 | 0 |
+
+So it is off in the pack. Character groups compare spelling, and the missed questions use other words. Looser thresholds find more on
+dev, but also answer questions that no policy covers.
 
 Dataset 0.5.0 keeps set B apart as `blind_b` and reports dev, holdout and blind_b in separate columns.
 

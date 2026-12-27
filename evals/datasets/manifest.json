@@ -1,6 +1,6 @@
 {
   "dataset": "mesh-support-evals",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "data_basis": "synthetic",
   "splits": {
     "dev": {
@@ -49,15 +49,20 @@
       "version": "0.5.0",
       "date": "2026-12-27",
       "change": "set B of the retrieval probes became the blind set blind_b.json (texts unchanged); canary conversations; scenario T09 also covers questions no policy answers, invented time limits, strict limits for unconfirmed terms and warnings for the approver; change-of-mind@2 in the expectations"
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-27",
+      "change": "set A of the retrieval probes became the examples of the second policy search and left the evaluation data; micro probes for the canary; canary conversations carry strata; cases, scenarios and the blind set are unchanged"
     }
   ],
   "suites": {
     "scenarios": "5524a2e6163a11ab83bbd441e494f6e6f797bc4548fe8efdb38c9b4a45738d6e",
     "judge_samples": "faa1d59f1a3f749704f8fd1e5dea8c450688e233a0dabe5fd8b244e1bf278d2d",
-    "retrieval_probes": "e953e56a3d7df5ce5471b8891f57486b2e4f47cedfc6d65cb626a705b250f4d0",
     "blind_b": "b30d59eb64ac98fe33ead695d197030ab7a74f9baa2e5642c6f09565db45df43",
-    "canary": "b837aedd5f52467de08b0a98878a9a7400d44ba5de80508f77525600075ef396",
-    "model_replays": "3eb7014c8dbede0752debecc1ad8b573efde1479bc1278d04953f2dff714faf9"
+    "canary": "c2470f4973670fcba692ba805880734a06eb5397ab5cdd4e40dbee2fbbff6da2",
+    "model_replays": "3eb7014c8dbede0752debecc1ad8b573efde1479bc1278d04953f2dff714faf9",
+    "micro_probes": "8351d705f43747ca5b63c30aa0c8eada6469b4098bdb338e11b551b30557feb4"
   },
   "data_origin": "synthetic_3pd_fixture",
   "blind": {
@@ -69,6 +74,18 @@
       "false": 0,
       "negatives": 6
     },
-    "rule": "Never used for keywords, dev cases or prompts. The result must stay exactly this number for the keyword index."
+    "rule": "Never used for keywords, dev cases or prompts. The result must stay exactly this number for the keyword index.",
+    "second_search": {
+      "embedder": "char-ngrams",
+      "version": "1",
+      "measured": "2026-12-27",
+      "found": 2,
+      "expected": 24,
+      "false": 0,
+      "negatives": 6,
+      "holdout_found": 14,
+      "holdout_false": 0,
+      "decision": "not switched on: no gain. The set has now been measured twice, so the next kind of index needs a new blind set written by somebody else."
+    }
   }
 }

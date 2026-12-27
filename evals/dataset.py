@@ -89,9 +89,11 @@ def blind_errors() -> list[str]:
         return " ".join(text.lower().split())
     blind = {flat(p["text"]): p["probe_id"] for p in suite("blind_b")["probes"]}
     used = [c["input"] for s in manifest()["splits"] for c in load(s)] + [t["text"] for s in scenarios() for r in s["runs"] for t in r["turns"]]
-    used += [p["text"] for p in suite("retrieval_probes")["probes"]] + [t["text"] for c in suite("canary")["cases"] for t in c.get("turns", ())]
+    used += [t["text"] for c in suite("canary")["cases"] for t in c.get("turns", ())]
     for f in sorted((DATASETS.parents[1] / "packs").glob("*/policies/*.json")):
         used += [k for p in json.loads(f.read_text(encoding="utf-8")) for k in p["keywords"]]
+    for f in sorted((DATASETS.parents[1] / "packs").glob("*/retrieval/*.json")):
+        used += [e["text"] for e in json.loads(f.read_text(encoding="utf-8"))["exemplars"]]
     return [f"{blind[t]}: a blind text is used elsewhere" for t in map(flat, used) if t in blind]
 
 

@@ -252,6 +252,8 @@ def packs_and_data(root: Path) -> list[str]:
         if pack.data_basis == "synthetic":  # a return policy may only be called confirmed in a verified pack
             errs += [f"{d.name}: {p['policy_id']}@{p['version']}: return terms of synthetic data cannot be confirmed" for p in pack.policies
                      if p.get("window_days") and p.get("valid_until") is None and (p.get("terms_confirmed") is not False or "strict_window_days" not in p)]
+        if pack.data_basis == "synthetic" and pack.cod_fees:  # needs a seller, two settlement cycles and a verifier: scripts/onboard.py
+            errs.append(f"{d.name}: a synthetic pack cannot hold a courier fee rule")
         if pack.data_basis == "synthetic" and not all(r["synthetic"] for r in (*pack.policies, *pack.promotions, *pack.products, *pack.epp)):
             errs.append(f"{d.name}: synthetic pack holds rows not marked synthetic")
     return errs
@@ -265,8 +267,9 @@ def eval_isolation(root: Path) -> list[str]:
     cases = [(c["case_id"], flat(c["input"])) for f in sorted((root / "evals/datasets").glob("*/cases.json")) for c in json.loads(f.read_text(encoding="utf-8"))]
     for f in sorted((root / "evals/datasets").glob("scenarios.json")):
         cases += [(s["id"], flat(t["text"])) for s in json.loads(f.read_text(encoding="utf-8")) for r in s["runs"] for t in r["turns"]]
+    examples = {flat(e["text"]): e["id"] for f in sorted((root / "packs").glob("*/retrieval/*.json")) for e in json.loads(f.read_text(encoding="utf-8"))["exemplars"]}
     # A very short input such as "cod?" is a word any policy may contain.
-    return [f"{c}: shares its text with policy {p}" for c, text in cases for p, policy in policies if len(text) >= 12 and (text in policy or policy in text)]
+    return [f"{c}: is also search example {examples[text]}" for c, text in cases if text in examples] + [f"{c}: shares its text with policy {p}" for c, text in cases for p, policy in policies if len(text) >= 12 and (text in policy or policy in text)]
 
 
 CHECKS: tuple[Callable[[Path], list[str]], ...] = (

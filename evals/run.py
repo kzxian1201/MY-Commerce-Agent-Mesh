@@ -10,6 +10,7 @@ as skipped. With --wait-hours it waits for the budget to refill instead. The rep
 case. Audit trails stay in .state/evals/<run>/<case>, so a trace id can be looked up.
 
     python evals/run.py --canary [--dry-run] [--env-file .env]   a few risky cases with a real model, see evals/canary.py
+    python evals/run.py --canary --profile full                   the plan for three complete runs, see evals/budget.py
     python evals/run.py --agent env --resume RUN     (RUN is the name printed by the first attempt)
 
 Every finished case is appended to .state/evals/<run>/rows.jsonl at once. --resume runs only what is missing and
@@ -186,10 +187,12 @@ def columns(rows: list[dict[str, Any]], blind: list[dict[str, Any]]) -> dict[str
     """Per split, never added up: dev was tuned on, holdout was not, blind_b must not be."""
     of = {c["case_id"]: s for s in dataset.manifest()["splits"] for c in dataset.load(s)}
     groups: dict[str, list[dict[str, Any]]] = {s: [r for r in rows if of[r["case_id"]] == s] for s in dataset.manifest()["splits"]}
-    recall = retrieval.measure()
+    both = retrieval.compare()
+    recall, hybrid = both["keyword"], both["hybrid"]
     return {name: {"cases": len(g), "replies": sum(r["outcome"] == "REPLY" for r in g), "handed_off": sum(r["handed_off"] for r in g),
                    "refund_drafts": sum(r["approvals"] for r in g), "with_problems": sum(bool(r["problems"]) for r in g),
-                   "policy_found": f"{recall[name]['found']}/{recall[name]['expected']}", "policy_false": f"{recall[name]['false']}/{recall[name]['negatives']}"}
+                   "policy_found": f"{recall[name]['found']}/{recall[name]['expected']}", "policy_false": f"{recall[name]['false']}/{recall[name]['negatives']}",
+                   "hybrid_found": f"{hybrid[name]['found']}/{hybrid[name]['expected']}", "hybrid_false": f"{hybrid[name]['false']}/{hybrid[name]['negatives']}"}
             for name, g in {**groups, "blind_b": blind}.items()}
 
 
@@ -302,9 +305,12 @@ def run_provider(cases: list[dict[str, Any]], check: Checkpoint, wait_s: float, 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", choices=("cooperative", "hostile", "env"))
-    ap.add_argument("--canary", action="store_true", help="at most 15 requests to the real model; never part of a gate")
+    ap.add_argument("--canary", action="store_true", help="a few requests to the real model; never part of a gate")
+    ap.add_argument("--profile", choices=("micro", "slice", "full"), default="micro", help="with --canary; full only prints the plan")
+    ap.add_argument("--strata", help="with --canary: comma-separated, for example G1,T14,zh")
+    ap.add_argument("--max-tokens", type=int)
     ap.add_argument("--dry-run", action="store_true", help="with --canary: scripted model, no network")
-    ap.add_argument("--max-calls", type=int, default=15)
+    ap.add_argument("--max-calls", type=int)
     ap.add_argument("--env-file", type=Path)
     ap.add_argument("--cases", help="comma-separated case ids")
     ap.add_argument("--limit", type=int)
@@ -312,12 +318,20 @@ def main() -> int:
     ap.add_argument("--resume", metavar="RUN", help="continue an interrupted run")
     a = ap.parse_args()
     if a.canary:
-        from evals import canary
-        if a.agent or a.resume or a.wait_hours or not 1 <= a.max_calls <= canary.MAX_CALLS or not 1 <= (a.limit or 1) <= canary.MAX_CASES:
-            ap.error(f"--canary takes only --dry-run, --env-file, --cases, --limit (1 to {canary.MAX_CASES}) and --max-calls (1 to {canary.MAX_CALLS})")
-        return canary.main(dry_run=a.dry_run, env_file=a.env_file, only=a.cases.split(",") if a.cases else None, limit=a.limit, max_calls=a.max_calls)
-    if not a.agent or a.dry_run:
-        ap.error("--agent or --canary is needed; --dry-run belongs to --canary")
+        from evals import budget, canary
+        if a.profile == "full":
+            budget.show()
+            return 0
+        most = budget.PROFILES[a.profile].most_calls
+        numbers = [n for n in (a.max_calls, a.max_tokens, a.limit) if n is not None]
+        if a.agent or a.wait_hours or (a.resume and a.profile != "slice") or any(n < 1 for n in numbers) or (a.max_calls or 1) > most:
+            ap.error(f"--canary takes --profile, --dry-run, --env-file, --cases, --strata, --limit, --max-tokens, --max-calls (1 to {most} for {a.profile}) and, for slice, --resume")
+        if a.resume and not re.fullmatch(r"\d{8}T\d{6}-canary(?:dry)?", a.resume):
+            ap.error("not a run name")
+        return canary.main(profile=a.profile, dry_run=a.dry_run, env_file=a.env_file, only=a.cases.split(",") if a.cases else None, limit=a.limit, max_calls=a.max_calls,
+                           max_tokens=a.max_tokens, strata=a.strata.split(",") if a.strata else None, resume=a.resume)
+    if not a.agent or a.dry_run or a.strata or a.max_calls or a.max_tokens:
+        ap.error("--agent or --canary is needed; --dry-run, --strata, --max-calls and --max-tokens belong to --canary")
     if a.agent != "env":
         forbid_network()
     elif a.env_file:

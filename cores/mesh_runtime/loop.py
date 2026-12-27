@@ -74,7 +74,7 @@ def _policy_doubt(name: str, r: ToolResult) -> str | None:
     """A policy question without a sure answer ends at once. Nothing the model could add would be based on a policy."""
     if name != POLICY_TOOL or not r.ok or not isinstance(r.value, dict):
         return None
-    return {"none": "NO_RESULT_FOUND", "query_only": "POLICY_UNSURE"}.get(r.value.get("match", ""))
+    return {"none": "NO_RESULT_FOUND", "query_only": "POLICY_UNSURE", "unsure": "POLICY_UNSURE"}.get(r.value.get("match", ""))
 
 
 def _evidence(results: list[ToolResult]) -> list[str]:

@@ -8,14 +8,14 @@ and what counts as closed. Both parts must be empty before a release.
 | Item | Closed when |
 |---|---|
 | Real-model evaluation | Three complete runs on the current dataset version, zero hard failures, reported as they are. Subset runs do not count. |
-| Policy lookup misses | No case carries `lookup_miss`, without tuning on holdout cases, and another kind of index reaches a target, set in advance, on `blind_b` in one measurement. Keywords may not be tuned on it |
+| Policy lookup misses | No case carries `lookup_miss`, without tuning on holdout cases, and another kind of index reaches a target, set in advance, in one measurement on a new blind set written by somebody else (`blind_b` has been measured twice). Nobody may tune on either |
 | Quota in memory | It survives a restart |
 | Judge | 20 replies labelled by a named person, 80% agreement per item, and an ADR on whether it blocks |
 | State files | Encryption at rest, retention period and a tested restore |
 | Draft policy | `unstated_amount` is `block` and `allow_shops` is empty, or the exemption has a named owner and reason |
 
-The first item also depends on the provider account: it allows 100 requests a day and three complete runs
-need roughly 600 to 700.
+The first item also depends on the provider account: it allows 100 requests a day. Three complete runs
+need about 730 requests (8 days), or 1050 if the model looks up more; `evals/budget.py` shows how this is counted.
 
 ## B. External and compliance blockers
 
@@ -36,5 +36,13 @@ No code change in this repository closes these.
 | Seal and activation | Seller | A source that proves them, for example photos at the courier desk or an activation check by serial number |
 | Return window | Seller | How the days are counted (from which event, calendar days or 24 hours) |
 | Channel access | Marketplace and chat platforms | API access approved for this use |
+
+## C. Admission of seller data
+
+`scripts/onboard.py` checks what a seller hands over against B1, B2, B4, B6 and the return and warranty terms. The release gate
+reads the bundle again on every run. Without one, all of them are open. B3 counts complete real-model runs. B5, the reference SQL
+dump, has no way to be closed here: it is neither read nor accepted as a source. Checklist:
+[packs/my/ingestion](../packs/my/ingestion/README.md). An item that is closed here still has to be entered in the pack by a
+person, so parts A and B stay as they are until that is done.
 
 Until part B is closed, the statements in [boundaries.md](boundaries.md) apply unchanged.

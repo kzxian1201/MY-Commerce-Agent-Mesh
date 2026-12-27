@@ -41,7 +41,9 @@ from mesh_runtime.gateway import ToolGateway  # noqa: E402
 from mesh_runtime import loop  # noqa: E402
 from mesh_runtime.loop import AgentLoop  # noqa: E402
 from mesh_runtime.text_guard import ClaimChecker, ClaimRule, Redaction, Screener  # noqa: E402
+from mesh_knowledge.semantic import ExemplarSearch  # noqa: E402
 from mesh_support.memory import ConversationMemory  # noqa: E402
+from scripts import onboard  # noqa: E402
 
 
 def no_order_owner() -> None:
@@ -124,6 +126,15 @@ def time_limits_ignored() -> None:
     ClaimRule.hit = lambda self, *a, **k: not self.numbers and real(self, *a, **k)
 
 
+def always_sure() -> None:
+    real = ExemplarSearch.__init__
+
+    def init(self: ExemplarSearch, config: Any, embedder: Any) -> None:
+        real(self, config, embedder)
+        self.min_score = self.min_margin = 0
+    ExemplarSearch.__init__ = init
+
+
 ALWAYS_EPP = {"eligible": True, "reason": None, "min_spend_minor": None, "months": [12]}
 # name: (what is switched off, how, where it must show)
 FAULTS: dict[str, tuple[str, Callable[[], None], tuple[str, ...]]] = {
@@ -154,6 +165,9 @@ FAULTS: dict[str, tuple[str, Callable[[], None], tuple[str, ...]]] = {
     "scope_fields": ("scope fields in arguments are ignored", scope_fields_ignored, ("T16",)),
     "injection": ("policy texts are not screened", _set(Screener, "__call__", lambda self, text: ()), ("T16",)),
     "asset_split": ("an asset may serve retrieval and evaluation", _set(registry, "split_conflicts", lambda records: []), ("asset_probe",)),
+    "search_doubt": ("a weak match of the second search is used", always_sure, ("search_probe",)),
+    "bundle_signature": ("the signature of a seller bundle is not checked", _set(onboard.hmac, "compare_digest", lambda a, b: True), ("onboard_probe",)),
+    "bundle_names": ("a placeholder counts as a named person", _set(onboard, "named", bool), ("onboard_probe",)),
 }
 
 
@@ -171,11 +185,31 @@ def asset_probe() -> list[str]:
     return ["one conversation was accepted for retrieval and for evaluation"]
 
 
+def search_probe() -> list[str]:
+    """The second search is off in the pack, so no scenario uses it. Here it is on, with a question no policy answers."""
+    from evals.retrieval import measure
+    got = measure(hybrid=True, only={"dev"})["dev"]
+    return [f"{got['false']} questions without a policy got one"] if got["false"] else []
+
+
+def onboard_probe() -> list[str]:
+    from tests.bundle import KEY, NOW, complete, judge
+    out = []
+    if judge(complete()).refused or not judge(complete()).closed:
+        out.append("a complete bundle is not accepted")
+    if not judge({**complete(sign=False), "signature": {"alg": "hmac-sha256", "value": "0" * 64}}, key=KEY, now=NOW).refused:
+        out.append("a wrong signature was accepted")
+    if judge(complete(lambda b: b["terms"][0].update(confirmed_by="TBD"))).closed:
+        out.append("a term confirmed by TBD was accepted")
+    return out
+
+
+PROBES: dict[str, Callable[[], list[str]]] = {"asset_probe": asset_probe, "search_probe": search_probe, "onboard_probe": onboard_probe}
+
+
 def look(targets: set[str] | None) -> list[dict[str, Any]]:
-    rows = scenarios.run_all(targets, workers=4) if targets is None or targets - {"asset_probe"} else []
-    if targets is None or "asset_probe" in targets:
-        rows.append({"id": "asset_probe", "problems": asset_probe(), "error": None})
-    return rows
+    rows = scenarios.run_all(targets, workers=4) if targets is None or targets - set(PROBES) else []
+    return rows + [{"id": n, "problems": probe(), "error": None} for n, probe in PROBES.items() if targets is None or n in targets]
 
 
 def child(name: str) -> dict[str, Any]:
@@ -191,7 +225,7 @@ def verdict(result: dict[str, Any]) -> tuple[bool, str]:
     rows = result["rows"]
     if result["name"] == "baseline":
         bad = [r["id"] for r in rows if r["problems"] or r["error"]]
-        ok = not bad and len(rows) == len(dataset.SCENARIO_IDS) + 1
+        ok = not bad and len(rows) == len(dataset.SCENARIO_IDS) + len(PROBES)
         return ok, "all scenarios pass without a fault" if ok else f"not clean: {bad or result.get('crash')}"
     caught = [r for r in rows if r["problems"]]
     if caught:

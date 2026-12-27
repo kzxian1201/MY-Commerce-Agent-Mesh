@@ -17,7 +17,7 @@ from mesh_runtime.text_guard import ClaimChecker, Redactor, Screener
 from mesh_runtime.triage import Triage
 
 KEYS = {"pack_id", "market", "currency", "currency_exponent", "status", "data_basis", "channels", "policies", "promotions", "products", "product_terms", "epp", "cod_fees",
-        "fixed_replies", "unconfirmed_replies", "triage_policy", "draft_policy", "detectors", "claim_rules", "injection_rules", "triage_rules"}
+        "fixed_replies", "unconfirmed_replies", "triage_policy", "draft_policy", "search", "detectors", "claim_rules", "injection_rules", "triage_rules"}
 _REF = re.compile(r"[a-z_][\w.]*:[A-Za-z_]\w*")
 
 
@@ -41,6 +41,7 @@ class Pack:
     claims: ClaimChecker
     triage: Triage
     draft_policy: DraftPolicy
+    search: dict[str, Any]  # second policy search, checked by mesh_knowledge.semantic
 
 
 def _bad(why: str) -> MeshError:
@@ -100,4 +101,5 @@ def load_pack(pack_dir: Path) -> Pack:
         Triage(rules["high"], rules["review"], rules["amount"], high_value_minor=tp["high_value_minor"],
                exponent=m["currency_exponent"], policy_version=tp["version"]),
         DraftPolicy(dp["unstated_amount"], ((s["tenant"], s["shop"]) for s in shops), claims.amounts),
+        _json(pack_dir, m["search"]),
     )

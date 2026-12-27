@@ -144,7 +144,7 @@ def test_the_six_known_misses_are_found(mesh):
 def test_lookup_on_paraphrases_does_not_get_worse():
     from evals.retrieval import measure
     r = measure()
-    assert r["probes_a"]["found"] >= 31 and r["holdout"]["found"] >= 14 and not any(c["false"] for c in r.values())
+    assert r["exemplars"]["found"] >= 31 and r["holdout"]["found"] >= 14 and not any(c["false"] for c in r.values())
 
 
 @pytest.mark.parametrize("text,person", [("dah buka seal", True), ("I opened it", True), ("\u5df2\u62c6\u4e86", True), ("not opened yet", False), ("never opened", False), ("unopened", False), ("\u6ca1\u62c6\u5c01", False), ("rosak", False)])

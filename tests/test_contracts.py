@@ -32,7 +32,7 @@ def test_examples(path):
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_our_validator_agrees_with_jsonschema(path):
     js = pytest.importorskip("jsonschema", reason="optional cross-check; jsonschema is not a dependency")
-    if path.stem in ("request-context.trailing-newline", "request-context.naive-time"):
+    if path.stem == "request-context.trailing-newline" or path.stem.endswith(".naive-time"):
         pytest.skip("we are stricter here: trailing newline and missing offset")
     schema = json.loads((CONTRACTS_DIR / "schemas" / f"{path.name.split('.')[0]}.schema.json").read_text(encoding="utf-8"))
     valid = js.Draft202012Validator(schema).is_valid(json.loads(path.read_text(encoding="utf-8")))

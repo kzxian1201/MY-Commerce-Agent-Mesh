@@ -30,8 +30,10 @@ python scripts/verify_pin.py --full   # pinned returns-guard: content, parity, i
 python scripts/ci_gate.py             # all of the above, tests in 4 shards, plus the fault gate
 python evals/scenarios.py             # release scenarios T01-T16
 python evals/mutate.py --all          # switch off each guard once; every fault must be caught
-python evals/retrieval.py             # recall of the policy lookup on paraphrases
-python evals/run.py --canary --dry-run    # shape of the real-model sample, no provider
+python evals/retrieval.py             # recall of the policy lookup, with and without the second search
+python evals/run.py --canary --dry-run    # 15 one-request probes for a real model; here scripted, no provider
+python evals/budget.py                # requests and days a real-model run needs
+python scripts/onboard.py packs/my/ingestion/bundle.template.json --dry-run   # check of seller data
 python evals/run.py --agent cooperative   # 130 cases and the scenarios, no provider
 python scripts/ci_gate.py --release   # adds release blockers; fails by design today
 ```

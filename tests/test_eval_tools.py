@@ -109,7 +109,7 @@ def test_a_fault_that_gets_away_fails_the_gate():
 
 
 def test_every_fault_names_an_existing_scenario():
-    known = {*dataset.SCENARIO_IDS, "asset_probe"}
+    known = {*dataset.SCENARIO_IDS, *mutate.PROBES}
     assert all(targets and set(targets) <= known for _, _, targets in mutate.FAULTS.values())
 
 

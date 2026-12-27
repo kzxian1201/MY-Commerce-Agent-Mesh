@@ -16,6 +16,7 @@ from mesh_contracts.context import RequestContext
 from mesh_contracts.errors import MeshError
 from mesh_contracts.port import CorePort, ToolResult
 from mesh_contracts.schema import validate
+from mesh_knowledge.semantic import SURE, UNSURE, ExemplarSearch
 
 _ALL_ROLES = ["viewer", "agent", "finance_approver", "owner"]
 _READ = {"version": "1.0.0", "core_id": "knowledge", "risk_tier": "read", "model_exposable": True, "roles": _ALL_ROLES,
@@ -107,11 +108,11 @@ class KnowledgeCore(CorePort):
     buyer_text_tools = frozenset({"policy.lookup"})
 
     def __init__(self, key: bytes, policies: Iterable[dict[str, Any]], promotions: Iterable[dict[str, Any]], *,
-                 normalize: Callable[[str], str], screen: Callable[[str], tuple[str, ...]], **kw: Any) -> None:
+                 normalize: Callable[[str], str], screen: Callable[[str], tuple[str, ...]], second: ExemplarSearch | None = None, **kw: Any) -> None:
         super().__init__("knowledge", key, SPECS, **kw)
         self._policies = _check(policies, POLICY_SCHEMA, "policy_id")
         self._promotions = _check(promotions, PROMOTION_SCHEMA, "code")
-        self._normalize, self._screen = normalize, screen
+        self._normalize, self._screen, self._second = normalize, screen, second
 
     def _live(self, row: dict[str, Any], ctx: RequestContext) -> bool:
         end = _dt(row["valid_until"])
@@ -147,10 +148,16 @@ class KnowledgeCore(CorePort):
         """Search with the model's query and with the buyer's own words. A model tends to rewrite the question
         into words the index does not have. Results alternate, so neither side can crowd out the other.
 
-        `match` says how sure the result is: "buyer_words", "query_only" (only the model's wording led to it) or
-        "none". The loop answers from the first kind only.
+        `match` says how sure the result is: "buyer_words", "second_search" (no keyword, but clearly close to a known
+        question), "query_only" (only the model's wording led to it), "unsure" or "none". The loop answers from the first two.
+        Return windows and refund drafts never use the second search: they need a keyword in the buyer's words.
         """
-        own = self._ranked(ctx, buyer_text)
+        own, state = self._ranked(ctx, buyer_text), None
+        if not own and self._second and buyer_text:
+            live = {p["policy_id"]: p for p in self._policies if self._live(p, ctx)}
+            found = self._second.propose(buyer_text, live, self._normalize)
+            state = UNSURE if found.state == SURE and live[found.policy_id].get("person_only") else found.state
+            own = [live[found.policy_id]] if state == SURE else []
         both, sure = zip_longest(self._ranked(ctx, query), own), {f"{p['policy_id']}@{p['version']}" for p in own}
         hits = list({(p["policy_id"], p["version"]): p for pair in both for p in pair if p}.values())[:3]
         docs, refs, withheld = [], [], 0
@@ -161,8 +168,9 @@ class KnowledgeCore(CorePort):
             ref = f"{p['policy_id']}@{p['version']}"
             docs.append({"ref": ref, "text": p["text"], "synthetic": p["synthetic"]})
             refs.append(ref)
-        match = "buyer_words" if sure & set(refs) else "query_only" if refs else "none"
-        return ToolResult(True, value={"documents": docs, "withheld": withheld, "match": match}, refs=tuple(refs))
+        match = (("second_search" if state == SURE else "buyer_words") if sure & set(refs) else "query_only" if refs
+                 else "unsure" if state == UNSURE else "none")
+        return ToolResult(True, value={"documents": docs, "withheld": withheld, "match": match, **({"second_search": state} if state else {})}, refs=tuple(refs))
 
     def _promotion(self, ctx: RequestContext, args: dict[str, Any]) -> ToolResult:
         rows = []

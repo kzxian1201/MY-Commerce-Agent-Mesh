@@ -86,3 +86,10 @@ process accepted but did not complete, under the original trace id. See
 - If a draft times out, a person must look for it in the approver queue. There is no automatic lookup.
 - A price the buyer mentions can be mistaken for the wanted refund amount. See
   [ADR 0010](adr/0010-money-drafts-need-a-stated-amount.md).
+
+### Second search
+
+`mesh_knowledge.semantic` can look for a policy when the buyer's words hit no keyword. Channel, date and screening apply first. A
+sure match may be cited (`second_search`), an unsure one goes to a person (`unsure`, `POLICY_UNSURE`), and a broken embedder
+means keyword lookup only. Refund drafts and return windows never use it. It is off in the pack, because the embedder that runs
+everywhere does not find more. See [ADR 0016](adr/0016-second-search-budget-and-seller-admission.md).

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from adapters.channels.simulator import SimulatorChannel
+from adapters.embeddings.loopback import LoopbackEmbedder
 from adapters.returns_guard.client import CORE_ID, ReturnsGuardCore
 from adapters.returns_guard.orders import OrderDirectory
 from adapters.store.blobs import FileBlobs
@@ -18,6 +19,7 @@ from mesh_contracts.audit import AuditLog
 from mesh_contracts.context import ChannelBinding, Clock, ContextIssuer, RequestContext, derive_key, utc_now
 from mesh_contracts.journal import MemoryJournal
 from mesh_knowledge.core import KnowledgeCore
+from mesh_knowledge.semantic import CharNgrams, Embedder, ExemplarSearch, keyword_exemplars
 from mesh_products.core import ProductCore
 from mesh_runtime.loop import AgentLoop, Limits, Model
 from mesh_runtime.packs import Pack, load_pack
@@ -33,6 +35,16 @@ ORDERS = json.loads((ROOT / "adapters/returns_guard/synthetic_orders.json").read
 
 
 STATE_ENV = "MESH_STATE_DIR"
+
+
+def embedder_for(name: str) -> Embedder:
+    """Another name is the name of a sentence model on this machine. It is only asked if the pack names it."""
+    return CharNgrams() if name == CharNgrams.name else LoopbackEmbedder(name, name)
+
+
+def second_search(pack: Pack) -> ExemplarSearch:
+    """The pack's examples and thresholds. They hold for one embedder only, so another one needs its own file."""
+    return ExemplarSearch({**pack.search, "exemplars": [*pack.search["exemplars"], *keyword_exemplars(pack.policies)]}, embedder_for(pack.search.get("embedder", "")))
 
 
 class Slice:
@@ -65,7 +77,8 @@ class Slice:
         self.support = SupportCore(derive_key(self.master, "support"), journal=self.journal,
                                    redact=lambda t: self.pack.redactor(t).text, **shared)
         self.knowledge = KnowledgeCore(derive_key(self.master, "knowledge"), self.pack.policies, self.pack.promotions,
-                                       normalize=normalize, screen=self.pack.screener, **shared)
+                                       normalize=normalize, screen=self.pack.screener,
+                                       second=second_search(self.pack) if self.pack.search["mode"] == "hybrid" else None, **shared)
         self.orders = OrderDirectory(ORDERS)
         self.products = ProductCore(derive_key(self.master, "products"), self.pack.products, self.pack.epp, bought=self.orders.bought, **shared)
         self.returns_guard = ReturnsGuardCore(
