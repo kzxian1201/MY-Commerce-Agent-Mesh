@@ -1,0 +1,42 @@
+# Needs two repository settings, because the pinned kernel lives in another repository:
+#   variable RETURNS_GUARD_REPOSITORY   owner/name of returns-guard
+#   secret   RETURNS_GUARD_TOKEN        read-only token, only if that repository is private
+# The pinned commit must also be pushed there. On 2026-12-27 it was on no remote branch, and this workflow has not run yet.
+# Without the variable the gate fails. It is not skipped, since a green run without the kernel would prove little.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        step: [check_repo, verify_pin, shard_1, shard_2, shard_3, shard_4, mutate]
+    steps:
+      - name: Kernel repository is configured
+        env:
+          REPOSITORY: ${{ vars.RETURNS_GUARD_REPOSITORY }}
+        run: test -n "$REPOSITORY" || { echo "::error::set the variable RETURNS_GUARD_REPOSITORY"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          path: mesh
+      - id: pin
+        run: python3 -c "import json; print('commit=' + json.load(open('mesh/adapters/returns_guard/pin.json'))['commit'])" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.RETURNS_GUARD_REPOSITORY }}
+          ref: ${{ steps.pin.outputs.commit }}
+          token: ${{ secrets.RETURNS_GUARD_TOKEN || github.token }}
+          path: returns-guard
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "pytest>=8"
+      - run: python scripts/ci_gate.py --only ${{ matrix.step }}
+        working-directory: mesh

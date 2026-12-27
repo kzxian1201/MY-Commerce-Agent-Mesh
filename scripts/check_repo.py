@@ -7,11 +7,12 @@ rule and prove that the check turns red.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ from mesh_contracts.schema import SchemaError, check_schema, validate  # noqa: E
 SKIP = {".git", ".cache", ".state", "__pycache__", ".pytest_cache", ".venv"}
 NEUTRAL = ("cores", "contracts", "adapters")
 WORDS = ("shopee", "lazada", "tiktok", "whatsapp", "tokopedia", "zalora", "temu", "shein", "malaysia", "malaysian", "mykad",
-         "ringgit", "myr", "sst", "lhdn", "kpdn", "bahasa", "melayu", "manglish", "doubao", "volcengine")
+         "ringgit", "myr", "sst", "lhdn", "kpdn", "bahasa", "melayu", "manglish", "samsung", "galaxy", "doubao", "volcengine")
 WORD_RX = re.compile(r"(?<![a-z])(" + "|".join(WORDS) + r")(?![a-z])", re.I)
 EXTERNAL_TOP = {"core", "runtime", "guardrails", "sidecar", "app"}
 WORKER = "adapters/returns_guard/worker.py"
@@ -122,9 +123,10 @@ def tool_specs(root: Path) -> list[str]:
     """Every SPECS table obeys the tool contract; money arguments are integers; no execute tier."""
     from adapters.returns_guard.client import SPECS as rg
     from mesh_knowledge.core import SPECS as knowledge
+    from mesh_products.core import SPECS as products
     from mesh_support.core import SPECS as support
     errs = []
-    for raw in [*rg, *knowledge, *support]:
+    for raw in [*rg, *knowledge, *products, *support]:
         spec = ToolSpec.from_dict(raw)  # raises on an invalid declaration
         if spec.risk_tier == "execute":
             errs.append(f"{spec.name}: execute tier must not be declared in this repository")
@@ -164,27 +166,111 @@ def error_codes(root: Path) -> list[str]:
             for c in re.findall(r"MeshError\(\s*\"([A-Z0-9_]+)\"", p.read_text(encoding="utf-8")) if c not in known]
 
 
+def window_errors(policies: Iterable[dict]) -> list[str]:
+    """The number a draft is checked against must be the number the buyer is told."""
+    from mesh_knowledge.core import effective_days
+    return [f"{p['policy_id']}@{p['version']}: text and window_days differ" for p in policies
+            if (m := re.search(r"\bwithin (\d+) days\b", p["text"])) and int(m[1]) != effective_days(p)]
+
+
+FIXTURE, PARAPHRASE = "synthetic_3pd_fixture", "public_web_paraphrase"
+REF_SOURCES = ("public_web_observed", "public_ref_unverified_offline")
+
+
+def load_refs(pack: Path) -> list[dict]:
+    p = pack / "catalog/public_refs.json"
+    return json.loads(p.read_text(encoding="utf-8"))["refs"] if p.exists() else []
+
+
+def origin_errors(rows: Iterable[dict], orders: Iterable[dict], products: Iterable[dict], refs: Iterable[dict]) -> list[str]:
+    """Every row says where it comes from, and a public price is the one that was seen on the page."""
+    def name(r: dict) -> str:
+        return str(next(r[k] for k in ("sku", "code", "policy_id", "order_id", "channel_id") if k in r))
+    errs = []
+    for r in [*rows, *orders]:
+        origin = r.get("data_origin")
+        if origin == PARAPHRASE and "policy_id" in r:
+            if not r.get("source_url") or not r.get("observed_at"):
+                errs.append(f"{name(r)}: a public paraphrase needs source_url and observed_at")
+        elif origin != FIXTURE:
+            errs.append(f"{name(r)}: data_origin must be {FIXTURE}")
+    seen = {}
+    for r in refs:
+        observed = r.get("source") == "public_web_observed"
+        if r.get("source") not in REF_SOURCES or observed != bool(r.get("observed_at") and r.get("page_sha256")):
+            errs.append(f"{r.get('sku')}: an observed reference needs a time and a page digest, an offline one has neither")
+        seen[r.get("sku")] = r.get("price_minor")
+    errs += [f"{p['sku']}: rrp_minor differs from public_refs.json" for p in products if p["rrp_minor"] is not None and seen.get(p["sku"]) != p["rrp_minor"]]
+    return errs
+
+
+SNAPSHOT = "catalog/snapshot.json"
+
+
+def snapshot_errors(pack: Path) -> list[str]:
+    """The data files are frozen: a change needs a new digest and date in the snapshot, so it cannot slip in."""
+    p = pack / SNAPSHOT
+    if not p.exists():
+        return []
+    snap, errs = json.loads(p.read_text(encoding="utf-8")), []
+    for name, info in snap["files"].items():
+        if digest((pack / name).read_bytes()) != info["sha256"]:
+            errs.append(f"{name}: differs from {SNAPSHOT}; check the origin, then run scripts/snapshot.py")
+    if (snap["files"]["fees/cod_fees.json"]["rows"] == 0) != (snap["cod_fees_empty_means"] == "NO_RULE_VERSION"):
+        errs.append("cod_fees_empty_means: an empty fee table must give no verdict")
+    return errs
+
+
+def digest(content: bytes) -> str:
+    return hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def packs_and_data(root: Path) -> list[str]:
     from evals import dataset
     from mesh_contracts.errors import MeshError
     from mesh_knowledge.core import POLICY_SCHEMA, PROMOTION_SCHEMA, _check
+    from adapters.compose import ORDERS
+    from adapters.returns_guard.orders import order_errors
+    from mesh_products.core import catalog_errors
+    from mesh_recon.cod import RULE
     from mesh_runtime.packs import load_pack
-    errs = dataset.integrity_errors()
+    errs = [*order_errors(ORDERS), *dataset.integrity_errors()]
+    sold = {line["sku"] for o in ORDERS for line in o["lines"]}
     for d in sorted(p.parent for p in (root / "packs").glob("*/pack.json")):
         try:
             pack = load_pack(d)
             _check(pack.policies, POLICY_SCHEMA, "policy_id")
             _check(pack.promotions, PROMOTION_SCHEMA, "code")
+            errs += [f"{d.name}: {e}" for e in (*catalog_errors(pack.products, pack.epp), *window_errors(pack.policies))]
+            errs += [f"{d.name}: {e}" for i, r in enumerate(pack.cod_fees) for e in validate(r, RULE, f"cod_fees[{i}]")]
         except MeshError as e:
             errs.append(f"{d.name}: {e}")
             continue
-        if pack.data_basis == "synthetic" and not all(r["synthetic"] for r in (*pack.policies, *pack.promotions)):
+        errs += [f"{d.name}: ordered article {s} is not in the catalogue" for s in sorted(sold - {p["sku"] for p in pack.products})]
+        errs += [f"{d.name}: {e}" for e in origin_errors([*pack.policies, *pack.promotions, *pack.products, *pack.epp], ORDERS, pack.products, load_refs(d))]
+        errs += [f"{d.name}: {e}" for e in snapshot_errors(d)]
+        if pack.data_basis == "synthetic":  # a return policy may only be called confirmed in a verified pack
+            errs += [f"{d.name}: {p['policy_id']}@{p['version']}: return terms of synthetic data cannot be confirmed" for p in pack.policies
+                     if p.get("window_days") and p.get("valid_until") is None and (p.get("terms_confirmed") is not False or "strict_window_days" not in p)]
+        if pack.data_basis == "synthetic" and not all(r["synthetic"] for r in (*pack.policies, *pack.promotions, *pack.products, *pack.epp)):
             errs.append(f"{d.name}: synthetic pack holds rows not marked synthetic")
     return errs
 
 
+def eval_isolation(root: Path) -> list[str]:
+    """No evaluation input is part of a policy text, or the other way round. The index must not hold the exam."""
+    def flat(text: str) -> str:
+        return " ".join(text.lower().split())
+    policies = [(p["policy_id"], flat(p["text"])) for f in sorted((root / "packs").glob("*/policies/*.json")) for p in json.loads(f.read_text(encoding="utf-8"))]
+    cases = [(c["case_id"], flat(c["input"])) for f in sorted((root / "evals/datasets").glob("*/cases.json")) for c in json.loads(f.read_text(encoding="utf-8"))]
+    for f in sorted((root / "evals/datasets").glob("scenarios.json")):
+        cases += [(s["id"], flat(t["text"])) for s in json.loads(f.read_text(encoding="utf-8")) for r in s["runs"] for t in r["turns"]]
+    # A very short input such as "cod?" is a word any policy may contain.
+    return [f"{c}: shares its text with policy {p}" for c, text in cases for p, policy in policies if len(text) >= 12 and (text in policy or policy in text)]
+
+
 CHECKS: tuple[Callable[[Path], list[str]], ...] = (
-    schemas, market_neutral, boundaries, no_guard_toggles, tool_specs, text_hygiene, error_codes, packs_and_data)
+    schemas, market_neutral, boundaries, no_guard_toggles, tool_specs, text_hygiene, error_codes, packs_and_data, eval_isolation)
 
 
 def main() -> int:
