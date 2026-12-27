@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from mesh_contracts.context import ChannelBinding, ContextIssuer, RequestContext, reject_reserved
+from mesh_contracts.context import ChannelBinding, ContextIssuer, RequestContext, reject_reserved, subject_ref
 from mesh_contracts.errors import MeshError
 from mesh_contracts.journal import Journal
 from mesh_contracts.schema import problems
@@ -45,8 +45,13 @@ class SimulatorChannel:
     def _digest(self, label: str, data: bytes) -> str:
         return sign(self._secret, "\0".join(["inbox", label, *self._scope, ""]).encode() + data)
 
-    def _mint(self, trace_id: str | None = None) -> RequestContext:
-        return self._issuer.mint(self._binding, actor_id=ASSISTANT_ACTOR, role="agent", trace_id=trace_id)
+    def refs(self, external_buyer_id: str | None, external_conversation_id: str) -> dict[str, str | None]:
+        """Server-side names for the buyer and the conversation. The external ids are not stored."""
+        return {"buyer_ref": subject_ref(self._secret, "br", self._binding, external_buyer_id) if external_buyer_id else None,
+                "conversation_ref": subject_ref(self._secret, "cv", self._binding, external_conversation_id)}
+
+    def _mint(self, refs: dict[str, str | None], trace_id: str | None = None) -> RequestContext:
+        return self._issuer.mint(self._binding, actor_id=ASSISTANT_ACTOR, role="agent", trace_id=trace_id, **refs)
 
     def receive(self, raw: bytes, signature: str) -> Accepted | None:
         """Return (envelope, context), or None for a message that is done or being processed."""
@@ -61,18 +66,19 @@ class SimulatorChannel:
         if errs:
             raise MeshError("ENVELOPE_INVALID", "; ".join(errs))
         key, body = self._digest("id", env["external_message_id"].encode()), self._digest("body", raw)
+        refs = self.refs(env.get("external_buyer_id"), env["external_conversation_id"])
         with self._lock:
             row = self._journal.get("inbox", key)
             if row is None:
-                ctx = self._mint()
-                self._journal.append("inbox", {"key": key, "body": body, "scope": self._scope, "trace_id": ctx.trace_id,
+                ctx = self._mint(refs)
+                self._journal.append("inbox", {"key": key, "body": body, "scope": self._scope, "trace_id": ctx.trace_id, **refs,
                                                "text": self._redact(env["text"]).text}, key)
             else:
                 if row["body"] != body:
                     raise MeshError("CHANNEL_ID_REUSED")
                 if row["trace_id"] in self._active or self._journal.get("inbox.done", key):
                     return None
-                ctx = self._mint(row["trace_id"])
+                ctx = self._mint(refs, row["trace_id"])
             self._active[ctx.trace_id] = key
         return env, ctx
 
@@ -83,7 +89,8 @@ class SimulatorChannel:
             for row in self._journal.read("inbox"):
                 if row["scope"] == self._scope and row["trace_id"] not in self._active and not self._journal.get("inbox.done", row["key"]):
                     self._active[row["trace_id"]] = row["key"]
-                    out.append(({"text": row["text"]}, self._mint(row["trace_id"])))
+                    refs = {k: row.get(k) for k in ("buyer_ref", "conversation_ref")}  # absent in rows written before 1.1.0
+                    out.append(({"text": row["text"]}, self._mint(refs, row["trace_id"])))
         return out
 
     def finish(self, ctx: RequestContext, *, done: bool) -> None:

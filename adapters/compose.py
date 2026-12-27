@@ -10,17 +10,22 @@ from typing import Any
 
 from adapters.channels.simulator import SimulatorChannel
 from adapters.returns_guard.client import CORE_ID, ReturnsGuardCore
+from adapters.returns_guard.orders import OrderDirectory
+from adapters.store.blobs import FileBlobs
 from adapters.store.sqlite import SqliteJournal
+from mesh_assets.registry import AssetRegistry, MemoryBlobs
 from mesh_contracts.audit import AuditLog
 from mesh_contracts.context import ChannelBinding, Clock, ContextIssuer, RequestContext, derive_key, utc_now
 from mesh_contracts.journal import MemoryJournal
 from mesh_knowledge.core import KnowledgeCore
+from mesh_products.core import ProductCore
 from mesh_runtime.loop import AgentLoop, Limits, Model
 from mesh_runtime.packs import Pack, load_pack
 from mesh_runtime.quota import Quota
 from mesh_runtime.text_guard import normalize
 from mesh_support.copilot import SupportCopilot
 from mesh_support.core import SupportCore
+from mesh_support.memory import ConversationMemory
 from mesh_support.queue import DraftReply, ReplyQueue
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,8 +38,8 @@ STATE_ENV = "MESH_STATE_DIR"
 class Slice:
     """State directory: the argument, else the MESH_STATE_DIR variable, else memory only.
 
-    It holds two files with one owner each: mesh.sqlite (audit, inbox, handoffs, reply queue) and
-    returns_guard.sqlite (ledger and approvals, opened by the external core only).
+    It holds mesh.sqlite (audit, inbox, conversations, handoffs, reply queue, asset records), the folder assets
+    (redacted bytes) and returns_guard.sqlite (ledger and approvals, opened by the external core only).
     """
 
     def __init__(self, pack_id: str = "my", *, state_dir: Path | None = None, clock: Clock = utc_now) -> None:
@@ -42,28 +47,37 @@ class Slice:
             state_dir = Path(os.environ[STATE_ENV])
         self.journal = SqliteJournal(state_dir / "mesh.sqlite") if state_dir else MemoryJournal()
         try:
-            self._wire(pack_id, state_dir / "returns_guard.sqlite" if state_dir else None, clock)
+            self._wire(pack_id, state_dir, clock)
         except BaseException:
             self._close_journal()
             raise
 
-    def _wire(self, pack_id: str, store: Path | None, clock: Clock) -> None:
+    def _wire(self, pack_id: str, state_dir: Path | None, clock: Clock) -> None:
         self.pack: Pack = load_pack(ROOT / "packs" / pack_id)
         self.master = secrets.token_bytes(32)  # per process; a deployment needs a managed secret
         self.issuer = ContextIssuer(self.master, self.pack.registry, clock=clock)
-        self.audit = AuditLog(self.journal)
+        self.audit = AuditLog(self.journal, clock)
         self.queue = ReplyQueue(self.journal, self.audit)
+        self.memory = ConversationMemory(self.journal, self.queue)
+        self.assets = AssetRegistry(self.pack.redactor, self.audit, clock, journal=self.journal,
+                                    blobs=FileBlobs(state_dir / "assets") if state_dir else MemoryBlobs())
         shared: dict[str, Any] = {"audit": self.audit, "clock": clock}
         self.support = SupportCore(derive_key(self.master, "support"), journal=self.journal,
                                    redact=lambda t: self.pack.redactor(t).text, **shared)
         self.knowledge = KnowledgeCore(derive_key(self.master, "knowledge"), self.pack.policies, self.pack.promotions,
                                        normalize=normalize, screen=self.pack.screener, **shared)
+        self.orders = OrderDirectory(ORDERS)
+        self.products = ProductCore(derive_key(self.master, "products"), self.pack.products, self.pack.epp, bought=self.orders.bought, **shared)
         self.returns_guard = ReturnsGuardCore(
-            derive_key(self.master, CORE_ID), pack_id=pack_id, orders=ORDERS, store=store,
+            derive_key(self.master, CORE_ID), pack_id=pack_id, orders=self.orders,
+            store=state_dir / "returns_guard.sqlite" if state_dir else None,
+            journal=self.journal, window_days=self.knowledge.window_days, needs_person=self.knowledge.needs_person,
+            terms_confirmed=self.knowledge.terms_confirmed,
             channel_map={c["channel_id"]: c["external_ids"][CORE_ID] for c in self.pack.channels}, **shared)
-        self.cores = (self.support, self.knowledge, self.returns_guard)
+        self.cores = (self.support, self.knowledge, self.products, self.returns_guard)
 
     def channel(self, binding: ChannelBinding, secret: bytes) -> SimulatorChannel:
+        self.orders.connect(binding, secret)
         return SimulatorChannel(binding, secret, self.issuer, self.journal, self.pack.redactor)
 
     def handle(self, channel: SimulatorChannel, copilot: SupportCopilot, raw: bytes, signature: str) -> DraftReply | None:
@@ -88,8 +102,8 @@ class Slice:
     def copilot(self, model: Model, *, quota: Quota, limits: Limits = Limits()) -> SupportCopilot:
         loop = AgentLoop(model, claims=self.pack.claims, redactor=self.pack.redactor, take_quota=quota.take, limits=limits)
         return SupportCopilot(issuer=self.issuer, cores=self.cores, loop=loop, redactor=self.pack.redactor,
-                              triage=self.pack.triage, fixed_replies=self.pack.fixed_replies, audit=self.audit, queue=self.queue,
-                              draft_policy=self.pack.draft_policy)
+                              triage=self.pack.triage, fixed_replies=self.pack.fixed_replies, unconfirmed_replies=self.pack.unconfirmed_replies, audit=self.audit, queue=self.queue,
+                              draft_policy=self.pack.draft_policy, memory=self.memory)
 
     def _close_journal(self) -> None:
         if isinstance(self.journal, SqliteJournal):

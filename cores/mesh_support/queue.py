@@ -7,6 +7,7 @@ referenced here by id.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from typing import Any
 
 from mesh_contracts.audit import AuditLog
 from mesh_contracts.context import RequestContext
@@ -15,6 +16,7 @@ from mesh_contracts.journal import Journal, MemoryJournal
 
 AWAITING_HUMAN = "awaiting_human_send"  # the only status a draft is created with: nothing here sends
 DECISIONS = ("handled", "discarded")
+UNVERIFIED = {"seal_status_verified": False, "activation_status": "unknown", "evidence": "buyer_words_only", "channel_terms_confirmed": False}
 STAFF = ("agent", "finance_approver", "owner")
 
 
@@ -28,6 +30,8 @@ class DraftReply:
     citations: tuple[str, ...]
     approval_ids: tuple[str, ...]  # money drafts waiting in the approver queue of the owning core
     handed_off: bool
+    facts_as_of: tuple[str, ...] = ()  # when price and stock were looked up; check again before sending an old draft
+    return_checks: tuple[dict[str, Any], ...] = ()  # one per money draft: what nobody has verified yet
 
 
 class ReplyQueue:
@@ -41,7 +45,10 @@ class ReplyQueue:
     @staticmethod
     def _draft(row: dict) -> DraftReply:
         d = row["draft"]
-        return DraftReply(**{**d, "citations": tuple(d["citations"]), "approval_ids": tuple(d["approval_ids"])})
+        return DraftReply(**{**d, "citations": tuple(d["citations"]), "approval_ids": tuple(d["approval_ids"]),
+                             "facts_as_of": tuple(d.get("facts_as_of", ())),
+                             # A draft stored before this field existed was not checked either.
+                             "return_checks": tuple(d.get("return_checks", ({**UNVERIFIED, "approval_id": a} for a in d["approval_ids"])))})
 
     def get(self, ctx: RequestContext, trace_id: str) -> DraftReply | None:
         row = self._row(ctx, trace_id)
@@ -55,6 +62,11 @@ class ReplyQueue:
         if stored is None:
             raise MeshError("SCOPE_NOT_FOUND")
         return stored
+
+    def handled_text(self, ctx: RequestContext, trace_id: str) -> str | None:
+        """The drafted text, if a person marked the draft as handled."""
+        row, decision = self._row(ctx, trace_id), self._journal.get("reply.decision", trace_id)
+        return self._draft(row).text if row and decision and decision["decision"] == "handled" else None
 
     def pending(self, ctx: RequestContext) -> tuple[DraftReply, ...]:
         return tuple(self._draft(r) for r in self._journal.read("reply")

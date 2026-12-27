@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from mesh_runtime.subjects import SubjectIndex
+
 _FOLD = {
     **dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-"),
     **dict.fromkeys(map(ord, "\u2018\u2019\u02bc\u2032"), "'"),
@@ -87,6 +89,10 @@ class ClaimRule:
     With `unless_cited` only the text of the cited sources excuses a match. Each pattern is one concept in
     every language: a source that names it anywhere covers it. With `exact` the source must hold the same
     string, as for an address.
+
+    With `per_subject` the evidence must be about the article the claim is about, see ClaimChecker._unproven.
+
+    With `numbers` every number it reads in the reply, for example of days, must be in a cited source.
     """
 
     patterns: tuple[re.Pattern[str], ...]
@@ -97,8 +103,12 @@ class ClaimRule:
     needed_if_asked: tuple[re.Pattern[str], ...] = ()
     unless_cited: bool = False
     exact: bool = False
+    per_subject: bool = False
+    numbers: Callable[[str], set[int]] | None = None
 
     def hit(self, text: str, evidence: set[str], asked: str, cited: str = "") -> bool:
+        if self.numbers:
+            return bool(self.numbers(text) - self.numbers(cited))
         if self.unless_cited and self.exact:
             return any(self._found(p, text) - self._found(p, cited) for p in self.patterns)
         if self.unless_cited:
@@ -108,8 +118,10 @@ class ClaimRule:
             return applies and not any(p.search(text) for p in self.patterns)
         if not self.unless:
             return any(p.search(text) for p in self.patterns)
-        parts = (_CLAUSE if self.by_clause else _SENTENCE).split(text)
-        return any(p.search(s) and not any(u.search(s) for u in self.unless) for s in parts for p in self.patterns)
+        return any(self.claims(s) for s in (_CLAUSE if self.by_clause else _SENTENCE).split(text))
+
+    def claims(self, part: str) -> bool:
+        return any(p.search(part) for p in self.patterns) and not any(u.search(part) for u in self.unless)
 
     @staticmethod
     def _found(p: re.Pattern[str], text: str) -> set[str]:
@@ -119,14 +131,40 @@ class ClaimRule:
 class ClaimChecker:
     """Finds commitments ("refund done", "approved") that no tool result in this run proves."""
 
-    def __init__(self, rules: Mapping[str, ClaimRule], amount: Iterable[re.Pattern[str]] = (), exponent: int = 2) -> None:
-        self._rules, self._amount, self._exponent = dict(rules), tuple(amount), exponent
+    def __init__(self, rules: Mapping[str, ClaimRule], amount: Iterable[re.Pattern[str]] = (), exponent: int = 2,
+                 subjects: SubjectIndex | None = None) -> None:
+        self._rules, self._amount, self._exponent, self._subjects = dict(rules), tuple(amount), exponent, subjects
 
     def __call__(self, reply: str, evidence: Iterable[str], asked: str = "", cited: Iterable[str] = ()) -> tuple[str, ...]:
         """`asked` is the buyer's text. Without it, rules that depend on the question do not apply.
-        `cited` holds the texts of the sources the reply cites. Without them, nothing is covered by a source."""
+        `cited` holds the texts of the sources the reply cites. Without them, nothing is covered by a source.
+        Evidence about one article is written "tag#article"."""
         norm, have, asked, source = normalize(reply), set(evidence), normalize(asked), normalize("\n".join(cited))
-        return tuple(k for k, r in self._rules.items() if r.evidence not in have and r.hit(norm, have, asked, source))
+        return tuple(k for k, r in self._rules.items()
+                     if (self._unproven(r, norm, have) if r.per_subject else r.evidence not in have and r.hit(norm, have, asked, source)))
+
+    def _unproven(self, rule: ClaimRule, text: str, evidence: set[str]) -> bool:
+        """True if the text claims something about an article for which this turn has no proof.
+
+        The article is the one named in the same clause, else the last one named before, else the next one. With
+        "both" or "all" it is every article named. If the reply names none, it must hold for all that were looked up.
+        A model name without its variant must hold for every variant that was looked up.
+        """
+        looked = {e.partition("#")[2] for e in evidence if "#" in e}
+        proven = {e.partition("#")[2] for e in evidence if e.startswith(f"{rule.evidence}#")}
+        parts = [s for c in _CLAUSE.split(text) for s in (self._subjects.terms.contrast.split(c) if self._subjects else [c])]
+        named = [self._subjects.named(s) if self._subjects else [] for s in parts]
+        for i, part in enumerate(parts):
+            if not rule.claims(part):
+                continue
+            about = named[i]
+            if not about and self._subjects and self._subjects.terms.plural.search(part):
+                about = [n for x in named for n in x]
+            if not about:
+                about = next((x for x in [*reversed(named[:i]), *named[i + 1:]] if x), [frozenset(looked)])
+            if any(not (seen := can_mean & looked) or not seen <= proven for can_mean in about):
+                return True
+        return False
 
     def amounts(self, text: str) -> set[int | None]:
         """Money amounts in minor units. None stands for one that cannot be read exactly."""

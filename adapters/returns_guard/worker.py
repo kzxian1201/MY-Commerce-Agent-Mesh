@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 checkout, cores_dir = sys.argv[1], sys.argv[2]
@@ -49,6 +49,8 @@ class NoExecution:
 def main() -> None:
     setup = json.loads(sys.stdin.readline())
     key, channel_map = bytes.fromhex(setup["key"]), setup["channel_map"]
+    # Same clock as the parent, which signs the tokens anyway. Zero unless a test runs at a fixed date.
+    offset = timedelta(seconds=setup["clock_offset_s"])
     pack = load_pack(Path(checkout) / "packs" / setup["pack"])
     currency = pack.manifest.currency
     store = SqliteStore(setup["store"]) if setup["store"] else MemoryStore()
@@ -68,7 +70,7 @@ def main() -> None:
         _out.flush()
 
     def call(req: dict) -> dict:
-        ctx = verify_token(req["token"], key, AUDIENCE, datetime.now(timezone.utc))  # independent of the parent's check
+        ctx = verify_token(req["token"], key, AUDIENCE, datetime.now(timezone.utc) + offset)  # independent of the parent's check
         if req["tool"] not in ALLOWED:
             raise MeshError("TOOL_UNKNOWN")
         session = ServerSession(ctx.tenant_id, ctx.shop_id, Role(ctx.role), ctx.actor_id)

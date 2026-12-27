@@ -15,13 +15,17 @@ from mesh_contracts.context import RequestContext
 MODES = ("block", "allow")
 
 
-def money_args(args: Any) -> list[Any]:
-    """Values of every `*_minor` key at any depth."""
+def money_fields(args: Any) -> list[tuple[str, Any]]:
+    """Name and value of every `*_minor` key at any depth."""
     if isinstance(args, Mapping):
-        return [x for k, v in args.items() for x in ([v] if str(k).endswith("_minor") else money_args(v))]
+        return [x for k, v in args.items() for x in ([(str(k), v)] if str(k).endswith("_minor") else money_fields(v))]
     if isinstance(args, (list, tuple)):
-        return [x for v in args for x in money_args(v)]
+        return [x for v in args for x in money_fields(v)]
     return []
+
+
+def money_args(args: Any) -> list[Any]:
+    return [v for _, v in money_fields(args)]
 
 
 @dataclass(frozen=True)

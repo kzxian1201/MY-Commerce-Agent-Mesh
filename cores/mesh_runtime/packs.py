@@ -12,11 +12,12 @@ from typing import Any
 from mesh_contracts.context import ScopeRegistry
 from mesh_contracts.errors import MeshError
 from mesh_runtime.draft_guard import MODES, DraftPolicy
+from mesh_runtime.subjects import SubjectIndex
 from mesh_runtime.text_guard import ClaimChecker, Redactor, Screener
 from mesh_runtime.triage import Triage
 
-KEYS = {"pack_id", "market", "currency", "currency_exponent", "status", "data_basis", "channels", "policies", "promotions",
-        "fixed_replies", "triage_policy", "draft_policy", "detectors", "claim_rules", "injection_rules", "triage_rules"}
+KEYS = {"pack_id", "market", "currency", "currency_exponent", "status", "data_basis", "channels", "policies", "promotions", "products", "product_terms", "epp", "cod_fees",
+        "fixed_replies", "unconfirmed_replies", "triage_policy", "draft_policy", "detectors", "claim_rules", "injection_rules", "triage_rules"}
 _REF = re.compile(r"[a-z_][\w.]*:[A-Za-z_]\w*")
 
 
@@ -30,7 +31,11 @@ class Pack:
     channels: tuple[dict[str, Any], ...]
     policies: tuple[dict[str, Any], ...]
     promotions: tuple[dict[str, Any], ...]
+    products: tuple[dict[str, Any], ...]
+    epp: tuple[dict[str, Any], ...]
+    cod_fees: tuple[dict[str, Any], ...]
     fixed_replies: dict[str, str]
+    unconfirmed_replies: dict[str, str]
     redactor: Redactor
     screener: Screener
     claims: ClaimChecker
@@ -69,9 +74,9 @@ def load_pack(pack_dir: Path) -> Pack:
     ids, locales = [c["channel_id"] for c in ch["channels"]], ch["locales"]
     if len(set(ids)) != len(ids) or len(set(locales)) != len(locales):
         raise _bad("duplicate channel or locale")
-    replies = _json(pack_dir, m["fixed_replies"])
-    if set(replies) != set(locales):
-        raise _bad("fixed_replies must cover every locale exactly")
+    replies, unconfirmed = _json(pack_dir, m["fixed_replies"]), _json(pack_dir, m["unconfirmed_replies"])
+    if set(replies) != set(locales) or set(unconfirmed) != set(locales):
+        raise _bad("fixed_replies and unconfirmed_replies must cover every locale exactly")
     tp, rules = _json(pack_dir, m["triage_policy"]), _code(m["triage_rules"])
     if set(tp) != {"version", "high_value_minor"} or type(tp["high_value_minor"]) is not int or tp["high_value_minor"] <= 0:
         raise _bad("triage_policy")  # exact keys: an auto-approve flag cannot be added by data
@@ -81,12 +86,17 @@ def load_pack(pack_dir: Path) -> Pack:
         raise _bad("draft_policy")
     if not all(isinstance(s, dict) and set(s) == {"tenant", "shop"} and all(isinstance(v, str) and v for v in s.values()) for s in shops):
         raise _bad("draft_policy: allow_shops")
-    claims = ClaimChecker(_code(m["claim_rules"]), rules["amount"], m["currency_exponent"])
+    products = tuple(_json(pack_dir, m["products"]))
+    try:
+        subjects = SubjectIndex(products, _code(m["product_terms"]))
+    except (KeyError, TypeError, ValueError) as e:
+        raise _bad(f"products: {e}") from None
+    claims = ClaimChecker(_code(m["claim_rules"]), rules["amount"], m["currency_exponent"], subjects)
     return Pack(
         m["pack_id"], m["status"], m["data_basis"], m["currency"],
         ScopeRegistry(m["market"], frozenset(ids), frozenset(locales)), tuple(ch["channels"]),
         tuple(p for f in m["policies"] for p in _json(pack_dir, f)), tuple(p for f in m["promotions"] for p in _json(pack_dir, f)),
-        replies, Redactor(_code(m["detectors"])), Screener(_code(m["injection_rules"])),  claims,
+        products, tuple(_json(pack_dir, m["epp"])), tuple(_json(pack_dir, m["cod_fees"])), replies, unconfirmed, Redactor(_code(m["detectors"])), Screener(_code(m["injection_rules"])),  claims,
         Triage(rules["high"], rules["review"], rules["amount"], high_value_minor=tp["high_value_minor"],
                exponent=m["currency_exponent"], policy_version=tp["version"]),
         DraftPolicy(dp["unstated_amount"], ((s["tenant"], s["shop"]) for s in shops), claims.amounts),

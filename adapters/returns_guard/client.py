@@ -2,6 +2,9 @@
 
 Phase 1 exposes three of its seven assistant tools. Policy search and handoff belong to mesh cores;
 coupon drafts and settlement checks are outside the first slice.
+
+The pinned kernel knows neither buyers nor delivery dates. Both are checked here, before anything is sent:
+the order must belong to the buyer in the context, and a draft must be inside the return window.
 """
 
 from __future__ import annotations
@@ -13,28 +16,31 @@ import queue
 import subprocess
 import sys
 import threading
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from adapters.returns_guard.checkout import ROOT, ensure_checkout
-from mesh_contracts.context import RequestContext
+from adapters.returns_guard.orders import OrderDirectory
+from mesh_contracts.context import RequestContext, utc_now
 from mesh_contracts.errors import ERROR_CODES, MeshError
+from mesh_contracts.journal import Journal, MemoryJournal
 from mesh_contracts.port import CorePort, ToolResult
 
 CORE_ID = "returns_guard"
 _STAFF = ["agent", "finance_approver", "owner"]
 _ORDER = {"type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$"}
 SPECS = [
-    {"name": "order.balance", "version": "1.0.0", "core_id": CORE_ID, "description": "Refundable balance of an order, in minor units.",
+    {"name": "order.balance", "version": "1.0.0", "core_id": CORE_ID, "needs_buyer": True, "description": "Refundable balance of an order, in minor units.",
      "risk_tier": "read", "model_exposable": True, "roles": ["viewer", *_STAFF], "phases": ["intake", "escalated"],
      "args_schema": {"type": "object", "additionalProperties": False, "required": ["order_id"], "properties": {"order_id": _ORDER}},
      "timeout_ms": 5000, "on_timeout": "error"},
-    {"name": "refund.status", "version": "1.0.0", "core_id": CORE_ID, "description": "Status of an existing refund.",
+    {"name": "refund.status", "version": "1.0.0", "core_id": CORE_ID, "needs_buyer": True, "description": "Status of an existing refund.",
      "risk_tier": "read", "model_exposable": True, "roles": ["viewer", *_STAFF], "phases": ["intake", "escalated"],
      "args_schema": {"type": "object", "additionalProperties": False, "required": ["refund_id"], "properties": {"refund_id": _ORDER}},
      "timeout_ms": 5000, "on_timeout": "error"},
-    {"name": "refund.draft", "version": "1.0.0", "core_id": CORE_ID,
+    {"name": "refund.draft", "version": "1.0.0", "core_id": CORE_ID, "needs_buyer": True,
      "description": "Draft a refund for human approval. Amount in minor units. This does not refund anything.",
      "risk_tier": "draft", "model_exposable": True, "roles": _STAFF, "phases": ["intake"],
      "args_schema": {"type": "object", "additionalProperties": False, "required": ["order_id", "amount_minor", "reason"],
@@ -53,10 +59,26 @@ def refund_id_for(ctx: RequestContext, order_id: str) -> str:
     return "rf-" + hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
+def warning(checks: Mapping[str, Any] | None) -> str:
+    """The unverified items as one short prefix for a person."""
+    if not checks:
+        return ""
+    open_items = [text for failed, text in (
+        (checks["seal_status_verified"] is not True, "seal not verified"),
+        (checks["activation_status"] == "unknown", "activation unknown"),
+        (checks["channel_terms_confirmed"] is not True, "channel terms not confirmed")) if failed]
+    return f"[CHECK FIRST: {', '.join(open_items)}]" if open_items else ""
+
+
 class ReturnsGuardCore(CorePort):
-    def __init__(self, key: bytes, *, pack_id: str, channel_map: Mapping[str, str], orders: Iterable[dict[str, Any]],
-                 store: Path | None = None, start_timeout_s: float = 30.0, **kw: Any) -> None:
+    buyer_text_tools = frozenset({"refund.draft"})  # the buyer's words choose the return policy, not the model
+
+    def __init__(self, key: bytes, *, pack_id: str, channel_map: Mapping[str, str], orders: OrderDirectory,
+                 window_days: Callable[[RequestContext, str], int | None],
+                 needs_person: Callable[[RequestContext, str], bool], terms_confirmed: Callable[[RequestContext, str], bool], journal: Journal | None = None, store: Path | None = None, start_timeout_s: float = 30.0, **kw: Any) -> None:
         super().__init__(CORE_ID, key, SPECS, **kw)
+        self._orders, self._window_days, self._needs_person, self._terms_confirmed = orders, window_days, needs_person, terms_confirmed
+        self._journal = journal or MemoryJournal()
         env = {k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "TEMP", "TMP") if k in os.environ}  # no credentials are passed on
         self._proc = subprocess.Popen(
             [sys.executable, "-I", "-B", "-X", "utf8", str(Path(__file__).with_name("worker.py")), str(ensure_checkout()), str(ROOT / "cores")],
@@ -65,9 +87,11 @@ class ReturnsGuardCore(CorePort):
         self._waiting: dict[int, queue.Queue[dict[str, Any] | None]] = {}
         self._ready: queue.Queue[dict[str, Any] | None] = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
+        real = utc_now()  # read first, so rounding can only put the child ahead of the issue time
+        offset = 0.0 if self._clock is utc_now else (self._clock() - real).total_seconds()
         try:
-            self._send({"key": key.hex(), "pack": pack_id, "channel_map": dict(channel_map), "orders": list(orders),
-                        "store": str(store) if store else None})
+            self._send({"key": key.hex(), "pack": pack_id, "channel_map": dict(channel_map), "orders": [{k: o[k] for k in ("tenant_id", "shop_id", "order_id", "captured_minor")} for o in orders.rows],
+                        "store": str(store) if store else None, "clock_offset_s": offset})
             if self._ready.get(timeout=start_timeout_s) is None:
                 raise MeshError("EXTERNAL_UNAVAILABLE", "worker did not start")
         except (queue.Empty, MeshError):
@@ -96,10 +120,48 @@ class ReturnsGuardCore(CorePort):
         for box in [*boxes, self._ready]:
             box.put(None)
 
+    def _check_owner(self, ctx: RequestContext, name: str, args: dict[str, Any]) -> None:
+        if name != "refund.status":
+            self._orders.owned(ctx, args["order_id"])
+            return
+        # Refunds made outside the mesh have no owner on record, so they are not found either.
+        row = self._journal.get("refund.owner", args["refund_id"])
+        if row != {"buyer_ref": ctx.buyer_ref, "tenant_id": ctx.tenant_id, "shop_id": ctx.shop_id}:
+            raise MeshError("SCOPE_NOT_FOUND")
+
+    def _check_window(self, ctx: RequestContext, order_id: str, buyer_text: str) -> None:
+        delivered, days = self._orders.owned(ctx, order_id)["delivered_at"], self._window_days(ctx, buyer_text)
+        if delivered is None or days is None:
+            raise MeshError("RETURN_WINDOW_UNKNOWN")
+        if self._clock() > datetime.fromisoformat(delivered) + timedelta(days=days):
+            raise MeshError("RETURN_WINDOW_CLOSED")
+
+    def _check_goods(self, ctx: RequestContext, buyer_text: str) -> None:
+        """Opened or activated goods, for example. The server only knows what the buyer wrote; the approver still looks."""
+        if self._needs_person(ctx, buyer_text):
+            raise MeshError("RETURN_NEEDS_PERSON")
+
+    def _return_checks(self, ctx: RequestContext, buyer_text: str) -> dict[str, Any]:
+        """What nobody has verified. The mesh receives words only: no photo, serial number or activation record.
+
+        So the first three are constants today. They may change only together with a source that proves them.
+        """
+        return {"seal_status_verified": False, "activation_status": "unknown", "evidence": "buyer_words_only",
+                "channel_terms_confirmed": self._terms_confirmed(ctx, buyer_text)}
+
     def _dispatch(self, ctx: RequestContext, token: str, name: str, args: dict[str, Any]) -> ToolResult:
         spec = self.tools[name]
+        self._check_owner(ctx, name, args)
         if name == "refund.draft":
-            args = {**args, "refund_id": refund_id_for(ctx, args["order_id"])}
+            self._check_goods(ctx, args["buyer_text"])  # first: it says more than an unknown or closed window
+            self._check_window(ctx, args["order_id"], args["buyer_text"])
+            checks = self._return_checks(ctx, args["buyer_text"])
+            args = {k: v for k, v in args.items() if k != "buyer_text"}
+            # The approver decides in the kernel's own queue and sees only its payload, so the warning travels in the reason.
+            args["reason"] = f"{warning(checks)} {args['reason']}".strip()
+            args["refund_id"] = refund_id_for(ctx, args["order_id"])
+            # Written before the request, so a draft whose answer is lost still has an owner.
+            self._journal.append("refund.owner", {"buyer_ref": ctx.buyer_ref, "tenant_id": ctx.tenant_id, "shop_id": ctx.shop_id}, args["refund_id"])
         if self._proc.poll() is not None:
             raise MeshError("EXTERNAL_UNAVAILABLE")
         box: queue.Queue[dict[str, Any] | None] = queue.Queue()
@@ -126,7 +188,7 @@ class ReturnsGuardCore(CorePort):
                 return ToolResult(False, msg["code"])
             return ToolResult(False, "EXTERNAL_DENIED", value={"external_code": msg["code"]})
         if name == "refund.draft":
-            return ToolResult(True, value={**msg["value"], "refund_id": args["refund_id"], "amount_minor": args["amount_minor"]},
+            return ToolResult(True, value={**msg["value"], "refund_id": args["refund_id"], "amount_minor": args["amount_minor"], "order_id": args["order_id"], "return_checks": checks},
                               evidence=("refund.drafted",))
         if name == "refund.status":
             return ToolResult(True, value=msg["value"], evidence=(f"refund.{msg['value']}",))

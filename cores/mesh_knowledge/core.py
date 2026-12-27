@@ -25,7 +25,8 @@ SPECS = [
      "args_schema": {"type": "object", "additionalProperties": False, "required": ["query"],
                      "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 500}}}},
     {**_READ, "name": "promotion.check",
-     "description": "Check promotion codes against a subtotal in minor units. Tax is not calculated.",
+     "description": "Check promotion codes against a subtotal in minor units. The subtotal must be an amount the buyer wrote "
+                    "or one that a tool returned as subtotal_minor; never estimate it. Tax is not calculated.",
      "args_schema": {"type": "object", "additionalProperties": False, "required": ["codes", "subtotal_minor"],
                      "properties": {"codes": {"type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": True,
                                               "items": {"type": "string", "pattern": "^[A-Z0-9]{2,32}$"}},
@@ -34,16 +35,22 @@ SPECS = [
 _WINDOW = {"channel_ids": {"type": "array", "minItems": 1, "uniqueItems": True, "items": {"type": "string", "pattern": "^(\\*|ch_[a-z0-9]{2,30})$"}},
            "valid_from": {"type": "string", "format": "date-time"}, "valid_until": {"type": ["string", "null"], "format": "date-time"},
            "version": {"type": "string", "pattern": "^[0-9A-Za-z.-]{1,32}$"}, "synthetic": {"type": "boolean"}}
+_ORIGIN = {"data_origin": {"type": "string", "pattern": "^[a-z0-9_]{3,60}$"}, "source_url": {"type": "string", "pattern": "^https://"},
+           "observed_at": {"type": "string", "format": "date-time"}}  # optional: a fee table or test row may not have it
 POLICY_SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["policy_id", "keywords", "text", *_WINDOW],
-    "properties": {**_WINDOW, "policy_id": {"type": "string", "pattern": "^[a-z0-9-]{2,64}$"},
+    "properties": {**_WINDOW, **_ORIGIN, "policy_id": {"type": "string", "pattern": "^[a-z0-9-]{2,64}$"},
                    "keywords": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-                   "text": {"type": "string", "minLength": 1, "maxLength": 2000}}}
+                   "text": {"type": "string", "minLength": 1, "maxLength": 2000},
+                   "window_days": {"type": ["integer", "null"], "minimum": 1, "maximum": 365},  # days after delivery; None: not a return policy
+                   # False: nobody confirmed the terms of this channel, so the shorter of the two limits counts
+                   "terms_confirmed": {"type": "boolean"}, "strict_window_days": {"type": "integer", "minimum": 1, "maximum": 365},
+                   "person_only": {"type": "boolean"}}}  # a request that matches is not drafted, a person decides
 PROMOTION_SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["code", "funded_by", "min_spend_minor", "fixed_minor", "rate_bps", "cap_minor", "stack_group", *_WINDOW],
-    "properties": {**_WINDOW, "code": {"type": "string", "pattern": "^[A-Z0-9]{2,32}$"}, "funded_by": {"enum": ["seller", "platform"]},
+    "properties": {**_WINDOW, **_ORIGIN, "code": {"type": "string", "pattern": "^[A-Z0-9]{2,32}$"}, "funded_by": {"enum": ["seller", "platform"]},
                    "min_spend_minor": {"type": "integer", "minimum": 0}, "fixed_minor": {"type": ["integer", "null"], "minimum": 1},
                    "rate_bps": {"type": ["integer", "null"], "minimum": 1, "maximum": 10000}, "cap_minor": {"type": ["integer", "null"], "minimum": 1},
                    "stack_group": {"type": ["string", "null"]}}}
@@ -78,10 +85,22 @@ def _overlap(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def _hit(keyword: str, query: str) -> bool:
-    k = keyword.lower()
-    if _ASCII_WORD.fullmatch(k):
-        return re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", query) is not None
-    return k in query  # scripts written without spaces
+    """A keyword is a word or phrase. "return + mistake" needs both parts anywhere, in any order; "!refund" must be
+    absent; "deliver*" matches the beginning of a word."""
+    def one(k: str) -> bool:
+        if k.startswith("!"):
+            return not one(k[1:])
+        if _ASCII_WORD.fullmatch(k):
+            tail = "" if k.endswith("*") else "(?![a-z0-9])"
+            return re.search(rf"(?<![a-z0-9]){re.escape(k.rstrip('*'))}{tail}", query) is not None
+        return k in query  # scripts written without spaces
+    return all(one(k) for k in keyword.lower().split(" + "))
+
+
+def effective_days(policy: dict[str, Any]) -> int | None:
+    """The return window that counts. Unconfirmed terms never give more than the strict limit."""
+    days = policy.get("window_days")
+    return min(days, policy.get("strict_window_days", days)) if days and policy.get("terms_confirmed") is False else days
 
 
 class KnowledgeCore(CorePort):
@@ -107,10 +126,32 @@ class KnowledgeCore(CorePort):
         scored = [(sum(_hit(k, q) for k in p["keywords"]), p) for p in self._policies if self._live(p, ctx)]
         return [p for s, p in sorted(scored, key=lambda x: (-x[0], x[1]["policy_id"])) if s]
 
+    def needs_person(self, ctx: RequestContext, buyer_text: str) -> bool:
+        """True if what the buyer wrote matches a policy that leaves the decision to a person. Not a tool."""
+        return any(p.get("person_only") for p in self._ranked(ctx, buyer_text))
+
+    def window_days(self, ctx: RequestContext, buyer_text: str) -> int | None:
+        """Return window in days for what the buyer wrote. Not a tool: the model cannot ask for another one.
+
+        The shortest window wins among the policies the text matches. If it matches no return policy, there is
+        no window: a person decides, and nothing is guessed.
+        """
+        return min((d for p in self._ranked(ctx, buyer_text) if (d := effective_days(p))), default=None)
+
+    def terms_confirmed(self, ctx: RequestContext, buyer_text: str) -> bool:
+        """True only if every return policy that matches has terms a person confirmed. Not a tool."""
+        rows = [p for p in self._ranked(ctx, buyer_text) if p.get("window_days")]
+        return bool(rows) and all(p.get("terms_confirmed") is True for p in rows)
+
     def _lookup(self, ctx: RequestContext, query: str, buyer_text: str = "") -> ToolResult:
         """Search with the model's query and with the buyer's own words. A model tends to rewrite the question
-        into words the index does not have. Results alternate, so neither side can crowd out the other."""
-        both = zip_longest(self._ranked(ctx, query), self._ranked(ctx, buyer_text))
+        into words the index does not have. Results alternate, so neither side can crowd out the other.
+
+        `match` says how sure the result is: "buyer_words", "query_only" (only the model's wording led to it) or
+        "none". The loop answers from the first kind only.
+        """
+        own = self._ranked(ctx, buyer_text)
+        both, sure = zip_longest(self._ranked(ctx, query), own), {f"{p['policy_id']}@{p['version']}" for p in own}
         hits = list({(p["policy_id"], p["version"]): p for pair in both for p in pair if p}.values())[:3]
         docs, refs, withheld = [], [], 0
         for p in hits:
@@ -120,7 +161,8 @@ class KnowledgeCore(CorePort):
             ref = f"{p['policy_id']}@{p['version']}"
             docs.append({"ref": ref, "text": p["text"], "synthetic": p["synthetic"]})
             refs.append(ref)
-        return ToolResult(True, value={"documents": docs, "withheld": withheld}, refs=tuple(refs))
+        match = "buyer_words" if sure & set(refs) else "query_only" if refs else "none"
+        return ToolResult(True, value={"documents": docs, "withheld": withheld, "match": match}, refs=tuple(refs))
 
     def _promotion(self, ctx: RequestContext, args: dict[str, Any]) -> ToolResult:
         rows = []
