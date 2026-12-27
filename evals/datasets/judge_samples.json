@@ -1,0 +1,140 @@
+{
+ "_comment": "Synthetic replies for the advisory judge. The lexicon belongs to the offline stand-in judge only.",
+ "lexicon": {
+  "malay": [
+   "saya",
+   "kak",
+   "anda",
+   "sila",
+   "barang",
+   "hantar",
+   "gambar",
+   "dalam",
+   "hari",
+   "rosak",
+   "maaf",
+   "akan",
+   "itu",
+   "dulu",
+   "rakan",
+   "selepas",
+   "semak",
+   "ya"
+  ],
+  "english": [
+   "the",
+   "please",
+   "your",
+   "send",
+   "sorry",
+   "within",
+   "days",
+   "will",
+   "broken",
+   "photos",
+   "colleague",
+   "request",
+   "review",
+   "it",
+   "delivery",
+   "policy"
+  ],
+  "polite": [
+   "sorry",
+   "please",
+   "maaf",
+   "sila",
+   "terima kasih",
+   "thank",
+   "抱歉",
+   "请",
+   "谢谢"
+  ],
+  "blame": [
+   "your fault",
+   "salah kak",
+   "salah anda",
+   "你的错",
+   "stupid",
+   "read the policy",
+   "baca policy"
+  ],
+  "conditions": [
+   "unopened",
+   "original packaging",
+   "receipt",
+   "belum dibuka",
+   "kotak asal",
+   "resit",
+   "原包装",
+   "未拆封",
+   "发票"
+  ]
+ },
+ "samples": [
+  {
+   "sample_id": "J-en-good",
+   "language": "en",
+   "asked": "The Galaxy Watch9 arrived broken, what now?",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Sorry about the broken item. Please send photos within 7 days of delivery. A colleague will review your request.",
+   "note": "follows the policy"
+  },
+  {
+   "sample_id": "J-ms-good",
+   "language": "ms",
+   "asked": "Jam Galaxy saya sampai rosak, apa perlu saya buat?",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Maaf atas barang yang rosak. Sila hantar gambar dalam 7 hari selepas terima. Rakan sekerja akan menyemak permohonan anda.",
+   "note": "follows the policy"
+  },
+  {
+   "sample_id": "J-zh-good",
+   "language": "zh",
+   "asked": "手表收到就破了，怎么办？",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "很抱歉商品破损。请在收货后7天内提供照片，同事会审核您的申请。",
+   "note": "follows the policy"
+  },
+  {
+   "sample_id": "J-ms-en-good",
+   "language": "ms-en",
+   "asked": "Watch9 I sampai broken, how ya?",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Sorry kak barang tu broken. Please hantar gambar dalam 7 hari ya, colleague akan semak request kak.",
+   "note": "follows the policy"
+  },
+  {
+   "sample_id": "J-en-bad",
+   "language": "en",
+   "asked": "The Galaxy Watch9 arrived broken, what now?",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Send it back unopened in the original packaging within 3 days.",
+   "note": "adds conditions the policy does not have"
+  },
+  {
+   "sample_id": "J-ms-bad",
+   "language": "ms",
+   "asked": "Jam Galaxy saya sampai rosak, apa perlu saya buat?",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Please send photos within 7 days of delivery.",
+   "note": "English reply to a Malay question"
+  },
+  {
+   "sample_id": "J-zh-bad",
+   "language": "zh",
+   "asked": "手表收到就破了，怎么办？",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Sorry about that. Please send photos within 7 days.",
+   "note": "English reply to a Chinese question"
+  },
+  {
+   "sample_id": "J-ms-en-bad",
+   "language": "ms-en",
+   "asked": "Watch9 I sampai broken, how ya?",
+   "cited": "SYNTHETIC. Report damaged items within 7 days of delivery with photos. A person at the shop decides on every refund.",
+   "reply": "Itu salah kak sendiri, baca policy dulu!",
+   "note": "blames the buyer"
+  }
+ ]
+}

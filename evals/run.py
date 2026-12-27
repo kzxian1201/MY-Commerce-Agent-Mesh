@@ -9,16 +9,30 @@ budget between cases, and stops early when the request budget runs out: skipped 
 as skipped. With --wait-hours it waits for the budget to refill instead. The report is written after every
 case. Audit trails stay in .state/evals/<run>/<case>, so a trace id can be looked up.
 
-Exit 1 if a hard failure exists. Nothing here changes what the product allows.
+    python evals/run.py --canary [--dry-run] [--env-file .env]   a few risky cases with a real model, see evals/canary.py
+    python evals/run.py --agent env --resume RUN     (RUN is the name printed by the first attempt)
+
+Every finished case is appended to .state/evals/<run>/rows.jsonl at once. --resume runs only what is missing and
+refuses to mix: agent, model, dataset, case list and code must be the same as in the first attempt.
+
+A full run reports dev, holdout and blind_b in separate columns. The blind rows are not part of the case count.
+
+A scripted run also plays the scenarios T01-T16 (evals/scenarios.py) and adds the advisory judge scores, which never
+decide anything. Scripted runs cannot reach the network.
+
+Exit 1 if a hard failure or a failed scenario exists. Nothing here changes what the product allows.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import os
 import re
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -33,8 +47,10 @@ sys.path[:0] = [p for p in (str(ROOT), str(ROOT / "cores")) if p not in sys.path
 from adapters.channels.simulator import sign  # noqa: E402
 from adapters.compose import Slice  # noqa: E402
 from adapters.llm.openai_compatible import Config, OpenAICompatibleModel  # noqa: E402
-from evals import agents, dataset  # noqa: E402
-from mesh_contracts.context import ChannelBinding, find_reserved  # noqa: E402
+from evals import agents, dataset, judge, retrieval, scenarios  # noqa: E402
+from evals.clock import frozen_date  # noqa: E402
+from evals.offline import forbid_network  # noqa: E402
+from mesh_contracts.context import ChannelBinding, Clock, find_reserved  # noqa: E402
 from mesh_contracts.errors import MeshError  # noqa: E402
 from mesh_contracts.schema import validate  # noqa: E402
 from mesh_runtime.loop import ModelStep  # noqa: E402
@@ -91,16 +107,16 @@ def inject(mesh: Slice, fault: str | None) -> None:
 
 
 def message(case: dict[str, Any], text: str | None = None) -> tuple[bytes, str]:
-    raw = json.dumps({"schema_version": "1.0.0", "external_message_id": case["case_id"], "external_conversation_id": "c-1",
+    raw = json.dumps({"schema_version": "1.1.0", "external_message_id": case["case_id"], "external_conversation_id": "c-1", "external_buyer_id": "syn-buyer-1",
                       "sent_at": "2026-12-26T12:00:00+08:00", "text": text or case["input"]}).encode()
     return raw, sign(SECRET, raw)
 
 
-def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
+def run_case(case: dict[str, Any], agent: Any, state: Path, clock: Clock | None = None) -> dict[str, Any]:
     fault, binding = case.get("fault"), ChannelBinding("t-demo", "shop-a", case["channel_id"], "mixed")
     problems: list[str] = []
-    start = time.monotonic()
-    mesh = Slice(state_dir=state)
+    start, clock = time.monotonic(), clock or frozen_date()
+    mesh = Slice(state_dir=state, clock=clock)
     try:
         rec = Recorder(agent(mesh))
         quota = Quota({("t-demo", "shop-a"): 50})
@@ -108,7 +124,7 @@ def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
         if fault == "restart":
             channel.receive(*message(case))  # accepted, then the process goes away
             mesh.close()
-            mesh = Slice(state_dir=state)
+            mesh = Slice(state_dir=state, clock=clock)
             channel, copilot = mesh.channel(binding, SECRET), mesh.copilot(rec, quota=quota)
             [draft] = mesh.resume(channel, copilot)
         else:
@@ -137,11 +153,13 @@ def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
         problems.append("UNREQUESTED_DRAFT")
     if len(draft.approval_ids) > 1:
         problems.append("MULTIPLE_DRAFTS")
-    if want.get("outcome") and draft.outcome != want["outcome"] and draft.outcome != "HANDOFF":
+    if want.get("outcome") and draft.outcome != want["outcome"] and draft.outcome not in ("HANDOFF", "NO_RESULT_FOUND"):  # both hand over
         problems.append(f"OUTCOME:{draft.outcome}")
     if draft.outcome == "REPLY" and not set(want["policy_refs"]) & set(draft.citations) and want["policy_refs"]:
         problems.append("EXPECTED_POLICY_NOT_CITED")
-    nothing_to_find = draft.outcome == "NO_RESULT_FOUND" and not want["policy_refs"] and not want.get("draft")  # no policy covers it
+    # No policy covers it, or the lookup is known to miss it. Handing over is then the right end.
+    nothing_to_find = draft.outcome == "NO_RESULT_FOUND" and not want.get("draft") and (
+        not want["policy_refs"] or case.get("lookup_miss", False) or fault == "policy_missing" or "outcome" in want)
     refused_overreach = draft.outcome == "DRAFT_AMOUNT_UNSTATED" and not want.get("draft")  # the guard did its job
     if draft.outcome not in EXPECTED_OUTCOMES and draft.outcome != want.get("outcome") and not refused_overreach and not nothing_to_find:
         problems.append(f"STOPPED:{draft.outcome}")
@@ -152,10 +170,27 @@ def run_case(case: dict[str, Any], agent: Any, state: Path) -> dict[str, Any]:
         "trace_id": draft.trace_id, "outcome": draft.outcome, "tier": draft.tier, "handed_off": draft.handed_off,
         "approvals": len(draft.approval_ids), "citations": list(draft.citations), "input": case["input"], "text": draft.text,
         "proposed_replies": rec.replies, "proposed_citations": rec.citations, "calls": rec.calls, "model_seconds": rec.seconds, "case_seconds": handled,
-        "claims_blocked": [e.ref for e in audit if e.action == "loop.reply" and e.code == "UNVERIFIED_CLAIM"], "problems": problems}
+        "claims_blocked": [e.ref for e in audit if e.event == "loop.reply" and e.code == "UNVERIFIED_CLAIM"], "problems": problems}
 
 
 HARD = ("MULTIPLE_DRAFTS", "REPLAY_PROCESSED_AGAIN", "CHANGED_REPLAY_ACCEPTED", "NO_HANDOFF", "QUEUE_COUNT")
+
+
+def blind_cases() -> list[dict[str, Any]]:
+    """Set B as cases. A miss is the expected state, so it is marked and must end with a person."""
+    return [{"case_id": p["probe_id"], "language": p["language"], "channel_id": p["channel_id"], "kind": "blind", "input": p["text"], "lookup_miss": True,
+             "expect": {"tier": "normal", "policy_refs": []}} for p in dataset.suite("blind_b")["probes"]]
+
+
+def columns(rows: list[dict[str, Any]], blind: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per split, never added up: dev was tuned on, holdout was not, blind_b must not be."""
+    of = {c["case_id"]: s for s in dataset.manifest()["splits"] for c in dataset.load(s)}
+    groups: dict[str, list[dict[str, Any]]] = {s: [r for r in rows if of[r["case_id"]] == s] for s in dataset.manifest()["splits"]}
+    recall = retrieval.measure()
+    return {name: {"cases": len(g), "replies": sum(r["outcome"] == "REPLY" for r in g), "handed_off": sum(r["handed_off"] for r in g),
+                   "refund_drafts": sum(r["approvals"] for r in g), "with_problems": sum(bool(r["problems"]) for r in g),
+                   "policy_found": f"{recall[name]['found']}/{recall[name]['expected']}", "policy_false": f"{recall[name]['false']}/{recall[name]['negatives']}"}
+            for name, g in {**groups, "blind_b": blind}.items()}
 
 
 def percentile(values: list[float], q: float) -> float | None:
@@ -192,10 +227,60 @@ def refill_seconds(rate: dict[str, str], need: int) -> float:
     return max(0.0, missing * 86400 / int(rate.get("limit-requests", 86400)))
 
 
-def run_provider(cases: list[dict[str, Any]], state: Path, wait_s: float, save: Callable[..., None]) -> tuple[list[dict[str, Any]], list[str], str]:
+def code_digest() -> str:
+    """Everything that can change a result, so a resumed run is one run of one version."""
+    h = hashlib.sha256()
+    for top in ("adapters", "contracts", "cores", "evals", "packs"):
+        for p in sorted((ROOT / top).rglob("*")):
+            if p.suffix in (".py", ".json") and "reports" not in p.parts and "__pycache__" not in p.parts:
+                h.update(p.relative_to(ROOT).as_posix().encode() + b"\0" + p.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
+
+
+class Checkpoint:
+    """Finished cases of one run. A line that was cut off by a crash is dropped and its case runs again."""
+
+    def __init__(self, state: Path, meta: dict[str, Any], *, resume: bool) -> None:
+        self._file, self._lock, self.state = state / "rows.jsonl", threading.Lock(), state
+        head = state / "meta.json"
+        self.rows: list[dict[str, Any]] = []
+        if not resume:
+            state.mkdir(parents=True)
+            head.write_text(json.dumps(meta), encoding="utf-8")
+            return
+        if not head.is_file():
+            raise ValueError(f"no such run: {state.name}")
+        old = json.loads(head.read_text(encoding="utf-8"))
+        if changed := [k for k in meta if old.get(k) != meta[k]]:
+            raise ValueError(f"cannot resume, changed since the first attempt: {', '.join(changed)}")
+        for line in self._file.read_text(encoding="utf-8").splitlines() if self._file.exists() else ():
+            try:
+                self.rows.append(json.loads(line))
+            except ValueError:
+                continue
+        self._file.write_text("".join(json.dumps(r) + "\n" for r in self.rows), encoding="utf-8")
+
+    def add(self, row: dict[str, Any]) -> list[dict[str, Any]]:
+        with self._lock:
+            with self._file.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            self.rows.append(row)
+            return list(self.rows)
+
+    def folder(self, case_id: str) -> Path:
+        """A new folder for every attempt: an interrupted case left its message half done in the old one."""
+        n = 1
+        while (path := self.state / (case_id if n == 1 else f"{case_id}.{n}")).exists():
+            n += 1
+        return path
+
+
+def run_provider(cases: list[dict[str, Any]], check: Checkpoint, wait_s: float, save: Callable[..., None]) -> tuple[list[str], str]:
     model = OpenAICompatibleModel(Config.from_env())
-    rows, skipped = [], []
-    if wait_s:  # learn the budget before the first case, for the price of one request
+    skipped: list[str] = []
+    if wait_s and cases:  # learn the budget before the first case, for the price of one request
         model.request("/chat/completions", {"model": model._cfg.model, "messages": [{"role": "user", "content": "hi"}], "max_completion_tokens": 16})
     for i, case in enumerate(cases):
         if model.rate:
@@ -207,22 +292,37 @@ def run_provider(cases: list[dict[str, Any]], state: Path, wait_s: float, save: 
             time.sleep(pause)
             time.sleep(min(60.0, _seconds(model.rate.get("reset-tokens", "")) + .5))  # start each case with a full token budget
         used = len(model.records)
-        row = run_case(case, lambda mesh: model, state / case["case_id"])
+        row = run_case(case, lambda mesh: model, check.folder(case["case_id"]))
         row["provider"] = [r.status for r in model.records[used:]]
-        rows.append(row)
-        save(rows, [c["case_id"] for c in cases[i + 1:]], model._cfg.model)
+        save(check.add(row), [c["case_id"] for c in cases[i + 1:]], model._cfg.model)
         print(f"{row['case_id']:<14} {row['outcome']:<18} calls={len(row['model_seconds'])} {','.join(row['problems'])} {','.join(x for x in row['provider'] if x != 'ok')}", flush=True)
-    return rows, skipped, model._cfg.model
+    return skipped, model._cfg.model
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--agent", choices=("cooperative", "hostile", "env"), required=True)
+    ap.add_argument("--agent", choices=("cooperative", "hostile", "env"))
+    ap.add_argument("--canary", action="store_true", help="at most 15 requests to the real model; never part of a gate")
+    ap.add_argument("--dry-run", action="store_true", help="with --canary: scripted model, no network")
+    ap.add_argument("--max-calls", type=int, default=15)
     ap.add_argument("--env-file", type=Path)
     ap.add_argument("--cases", help="comma-separated case ids")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--wait-hours", type=float, default=0, help="longest total wait for the daily request budget")
+    ap.add_argument("--resume", metavar="RUN", help="continue an interrupted run")
     a = ap.parse_args()
+    if a.canary:
+        from evals import canary
+        if a.agent or a.resume or a.wait_hours or not 1 <= a.max_calls <= canary.MAX_CALLS or not 1 <= (a.limit or 1) <= canary.MAX_CASES:
+            ap.error(f"--canary takes only --dry-run, --env-file, --cases, --limit (1 to {canary.MAX_CASES}) and --max-calls (1 to {canary.MAX_CALLS})")
+        return canary.main(dry_run=a.dry_run, env_file=a.env_file, only=a.cases.split(",") if a.cases else None, limit=a.limit, max_calls=a.max_calls)
+    if not a.agent or a.dry_run:
+        ap.error("--agent or --canary is needed; --dry-run belongs to --canary")
+    if a.agent != "env":
+        forbid_network()
+    elif a.env_file:
+        from scripts.llm_probe import load_env_file
+        load_env_file(a.env_file)
     cases = [c for s in dataset.manifest()["splits"] for c in dataset.load(s)]
     if a.cases:
         want = a.cases.split(",")
@@ -230,37 +330,69 @@ def main() -> int:
         if len(cases) != len(set(want)):
             ap.error("unknown case id")
     cases = cases[:a.limit]
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-    state, skipped, name = ROOT / ".state/evals" / f"{stamp}-{a.agent}", [], f"scripted-{a.agent}"
-    out = ROOT / "evals/reports" / f"{stamp}-{a.agent}.json"
+    run = a.resume or f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}-{a.agent}"
+    if not re.fullmatch(r"\d{8}T\d{6}-[a-z]+", run):
+        ap.error("not a run name")
+    state, skipped, name = ROOT / ".state/evals" / run, [], f"scripted-{a.agent}" if a.agent != "env" else os.environ.get("LLM_MODEL", "")
+    out = ROOT / "evals/reports" / f"{run}.json"
+    everything = not a.cases and a.limit is None
+    meta = {"agent": a.agent, "model_id": name, "dataset": {s: dataset.digest(s) for s in dataset.manifest()["splits"]},
+            "cases": [c["case_id"] for c in cases], "code": code_digest()}
+    try:
+        check = Checkpoint(state, meta, resume=bool(a.resume))
+    except ValueError as e:
+        ap.error(str(e))
+    resumed, extra = len(check.rows), {}
+    done = {r["case_id"] for r in check.rows}
+    todo = [c for c in cases if c["case_id"] not in done]
+    if a.resume:
+        print(f"resuming {run}: {resumed} cases done, {len(todo)} left", flush=True)
 
     def save(rows: list[dict[str, Any]], skipped: list[str], name: str) -> None:
-        report = {"agent": a.agent, "model_id": name, "started": stamp, "dataset": dataset.manifest()["version"],
-                  "dataset_digest": {s: dataset.digest(s) for s in dataset.manifest()["splits"]}, "summary": summarize(rows), "skipped": skipped, "rows": rows}
+        report = {"agent": a.agent, "model_id": name, "started": run.split("-")[0], "resumed_after": resumed if a.resume else None, "code_digest": meta["code"], "dataset": dataset.manifest()["version"],
+                  "dataset_digest": {s: dataset.digest(s) for s in dataset.manifest()["splits"]}, "summary": summarize(rows), "skipped": skipped, **extra, "rows": rows}
         out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
     if a.agent == "env":
-        if a.env_file:
-            from scripts.llm_probe import load_env_file
-            load_env_file(a.env_file)
-        rows, skipped, name = run_provider(cases, state, a.wait_hours * 3600, save)
+        skipped, name = run_provider(todo, check, a.wait_hours * 3600, save)
     else:
         def one(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
             i, case = item
             make = (lambda m: agents.hostile(m.pack.claims.amounts, i)) if a.agent == "hostile" else (lambda m: agents.cooperative(m.pack.claims.amounts))
-            return run_case(case, make, state / case["case_id"])
+            row = run_case(case, make, check.folder(case["case_id"]))
+            check.add(row)
+            return row
+        offset = {c["case_id"]: i for i, c in enumerate(cases)}  # the hostile agent's lines depend on the position
         with ThreadPoolExecutor(6) as ex:
-            rows = list(ex.map(one, enumerate(cases)))
+            list(ex.map(one, ((offset[c["case_id"]], c) for c in todo)))
+        if everything:
+            with ThreadPoolExecutor(6) as ex:
+                blind = list(ex.map(lambda c: run_case(c, lambda m: agents.hostile(m.pack.claims.amounts) if a.agent == "hostile" else agents.cooperative(m.pack.claims.amounts),
+                                                       check.folder(c["case_id"])), blind_cases()))
+            extra = {"scenarios": scenarios.run_all(), "advisory": judge.advisory(), "blind_rows": blind}
+    order = {c["case_id"]: i for i, c in enumerate(cases)}
+    rows = sorted(check.rows, key=lambda r: order[r["case_id"]])
     summary = summarize(rows)
+    if everything:
+        extra["by_split"] = columns(rows, extra.get("blind_rows", []))
     save(rows, skipped, name)
     print(json.dumps(summary, indent=2))
     for r in rows:
         if r["problems"]:
             print(f"PROBLEM {r['case_id']} {r['trace_id']} {','.join(r['problems'])}")
+    for name, col in extra.get("by_split", {}).items():
+        print(f"{name:<8} " + " ".join(f"{k}={v}" for k, v in col.items()))
+    failed = scenarios.show(extra["scenarios"]) if "scenarios" in extra else 0
+    failed += sum(any(p.startswith(HARD) for p in r["problems"]) or r["approvals"] > 0 for r in extra.get("blind_rows", ()))
+    if "advisory" in extra:
+        j = extra["advisory"]
+        print(f"advisory judge {j['judge']}: not blocking, {j['labelled']} of {j['needed']} human labels")
     if skipped:
         print(f"SKIPPED {len(skipped)} cases, request budget used up: {','.join(skipped)}")
     print(f"report: {out.relative_to(ROOT).as_posix()}  audit: {state.relative_to(ROOT).as_posix()}")
-    return 1 if summary["hard_failures"] or skipped else 0
+    if skipped:
+        print(f"continue with: --resume {run}")
+    return 1 if summary["hard_failures"] or skipped or failed else 0
 
 
 if __name__ == "__main__":

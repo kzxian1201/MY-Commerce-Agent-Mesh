@@ -88,7 +88,7 @@ def test_citation_markup_never_reaches_the_buyer(server, text):
 def test_notice_becomes_a_system_message(server):
     server.answer = answer(content="ok")
     model(server).next_step([{"role": "buyer", "content": "hi"}, {"role": "notice", "code": "NO_TOOL_CALLED"}], TOOLS)
-    assert server.seen[0][2]["messages"][-1] == {"role": "system", "content": oc.NOTICE}
+    assert server.seen[0][2]["messages"][-1] == {"role": "system", "content": oc.NOTICES["NO_TOOL_CALLED"]}
 
 
 def test_reply_beside_a_tool_call_is_ignored(server):

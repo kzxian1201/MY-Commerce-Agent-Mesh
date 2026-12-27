@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from dataclasses import replace
 
 import pytest
 
@@ -118,9 +119,50 @@ def test_missing_source_is_reported(tmp_path, monkeypatch):
     assert e.value.code == "PIN_SOURCE_MISSING"
 
 
+FIX = {"data_origin": "synthetic_3pd_fixture"}
+SEEN = {"sku": "S", "price_minor": 100, "source": "public_web_observed", "observed_at": "2026-12-27T00:00:00+00:00", "page_sha256": "x"}
+
+
+@pytest.mark.parametrize("rows,refs,ok", [
+    ([{"sku": "S", "rrp_minor": 100, **FIX}], [SEEN], True), ([{"sku": "S", "rrp_minor": None, **FIX}], [], True),
+    ([{"sku": "S", "rrp_minor": 101, **FIX}], [SEEN], False), ([{"sku": "S", "rrp_minor": 100, **FIX}], [], False), ([{"sku": "S", "rrp_minor": 100}], [SEEN], False),
+    ([{"sku": "S", "rrp_minor": 100, **FIX, "data_origin": "public_web_paraphrase"}], [SEEN], False),
+    ([{"sku": "S", "rrp_minor": 100, **FIX}], [{"sku": "S", "price_minor": 100, "source": "public_ref_unverified_offline"}], True),
+    ([{"sku": "S", "rrp_minor": 100, **FIX}], [{**SEEN, "source": "public_ref_unverified_offline"}], False),  # an offline reference must not look observed
+    ([{"sku": "S", "rrp_minor": 100, **FIX}], [{k: v for k, v in SEEN.items() if k != "observed_at"}], False),
+])
+def test_data_without_an_honest_origin_turns_red(rows, refs, ok):
+    assert (cr.origin_errors(rows, [], rows, refs) == []) is ok
+    assert cr.origin_errors([], [{"order_id": "O"}], [], [])
+
+
 def test_channel_drift_turns_red():
     ours = json.loads((cr.ROOT / "packs/my/channels.json").read_text(encoding="utf-8"))
     theirs = json.loads((checkout.ensure_checkout() / "packs/my/channels.json").read_text(encoding="utf-8"))
     assert parity_errors(ours, theirs) == []
     theirs["channels"][0]["cod"] = False
     assert parity_errors(ours, theirs) == ["shopee: cod differs"]
+
+
+@pytest.mark.parametrize("change,red", [(None, False), ("promotions/vouchers.json", True), ("fees/cod_fees.json", True)])
+def test_frozen_data_cannot_change_unnoticed(tmp_path, change, red):
+    pack = tmp_path / "my"
+    shutil.copytree(cr.ROOT / "packs/my", pack, ignore=shutil.ignore_patterns("__pycache__"))
+    if change:
+        (pack / change).write_text("[ ]", encoding="utf-8")
+    assert bool(cr.snapshot_errors(pack)) is red
+
+
+def test_an_empty_fee_table_must_mean_no_verdict(tmp_path):
+    pack = tmp_path / "my"
+    shutil.copytree(cr.ROOT / "packs/my", pack, ignore=shutil.ignore_patterns("__pycache__"))
+    p = pack / cr.SNAPSHOT
+    p.write_text(p.read_text(encoding="utf-8").replace("NO_RULE_VERSION", "OK"), encoding="utf-8")
+    assert cr.snapshot_errors(pack) == ["cod_fees_empty_means: an empty fee table must give no verdict"]
+
+
+def test_terms_of_synthetic_data_cannot_be_called_confirmed(monkeypatch):
+    from mesh_runtime import packs
+    real = packs.load_pack
+    monkeypatch.setattr(packs, "load_pack", lambda d: replace(real(d), policies=tuple({**p, "terms_confirmed": True} if p.get("window_days") else p for p in real(d).policies)))
+    assert len([e for e in cr.packs_and_data(cr.ROOT) if "cannot be confirmed" in e]) == 3

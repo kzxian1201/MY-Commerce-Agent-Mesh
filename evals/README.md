@@ -2,9 +2,14 @@
 
 | Path | Content | Status |
 |---|---|---|
-| `datasets/` | 120 synthetic cases, pinned by `manifest.json` | Active |
+| `datasets/` | 130 synthetic cases, pinned by `manifest.json` | Active |
 | `datasets/claim_probes.json` | False and honest replies, some from a real model, and contact points with and without a source | Active |
-| `datasets/model_replays.json` | 13 recorded real-model turns and 20 recorded policy queries, replayed through the current guards; needs no provider | Active |
+| `datasets/model_replays.json` | 13 recorded real-model turns and 20 recorded policy queries, with the inputs of dataset 0.3.0 that they answered, replayed through the current guards; needs no provider | Active |
+| `datasets/scenarios.json` | T01-T16 with model scripts and expectations; played by `scenarios.py`, attacked by `mutate.py` | Active |
+| `datasets/judge_samples.json`, `judge_labels.json` | 8 synthetic replies for the advisory judge; labels are empty | Not calibrated |
+| `datasets/retrieval_probes.json` | 44 paraphrases for the policy lookup (set A), seen while the keywords were written | Active |
+| `datasets/blind_b.json` | 30 blind paraphrases (set B). Never used for keywords, cases or prompts; the first result is pinned | Active |
+| `datasets/canary.json` | 15 conversations for the canary, riskiest first | Active, no gate |
 | `conformance/` | One test suite run against every core | Active |
 | `faults/`, `assertions/` | Fault scenarios and reply assertions for model runs | Superseded by `run.py`, which injects faults per case |
 | `reports/` | Local run output, git-ignored | Written by `run.py` |
@@ -12,6 +17,27 @@
 ## Runs
 
     python evals/run.py --agent cooperative | hostile | env [--env-file .env] [--cases ID,ID] [--wait-hours H]
+    python evals/run.py --agent env --resume RUN     # continue an interrupted run of the same code, data and model
+    python evals/scenarios.py [--only T02,T09]
+    python evals/mutate.py --all
+    python evals/retrieval.py
+    python evals/run.py --canary --dry-run               # scripted, no network
+    python evals/run.py --canary --env-file .env         # at most 15 requests to the real model
+
+Dataset 0.5.0 keeps set B apart as `blind_b` and reports dev, holdout and blind_b in separate columns.
+
+Dataset 0.4.0 uses Samsung articles on three marketplaces. Six holdout cases that the lookup had missed were used to fix it
+and are dev cases now; ten cases are new. Four of the six new holdout cases are missed and stay so (`lookup_miss`). One old
+holdout case (MESH-EN-14) found a wrong policy with a first draft of the new keywords; that keyword was removed. No real
+model has been run on this version, and results of older versions are not comparable.
+
+| Policy lookup, buyer's words only | Before | After |
+|---|---|---|
+| The six known misses | 0/6 | 6/6 |
+| Probes, set A (seen while fixing) | 0/32, 1 false find in 12 | 31/32, 0 in 12 |
+| Probes, set B (written afterwards) | not measured | 2/24, 0 in 6 |
+
+The runs below used dataset 0.2.0 and generic articles.
 
 2026-12-26, `openai/gpt-oss-120b`, temperature 0. The claim columns were judged by reading each reply.
 

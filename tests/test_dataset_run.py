@@ -2,15 +2,18 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 
 import pytest
 
 from adapters.llm.openai_compatible import split_citations
 from adapters.llm.scripted import ScriptedModel
 from evals import agents, dataset, run
+from evals.clock import frozen_date
 from mesh_contracts.context import ChannelBinding
 from mesh_runtime.gateway import ToolGateway
 from mesh_runtime.loop import ModelStep, ToolCall
+from tests.helpers import open_slice
 
 CASES = [c for s in dataset.manifest()["splits"] for c in dataset.load(s)]
 
@@ -43,6 +46,9 @@ def test_drafts_need_an_amount_from_the_buyer_in_every_case(tmp_path):
 
 RECORDED = json.loads((dataset.DATASETS / "model_replays.json").read_text(encoding="utf-8"))
 REPLAYS = RECORDED["replays"]
+ASKED = {c["case_id"]: c for c in RECORDED["cases"]}  # the inputs the recorded outputs answered, not the reworded cases
+
+THEN = datetime(2026, 12, 25, 4, 0, tzinfo=timezone.utc)  # before change-of-mind@2 replaced the version these outputs cite
 
 
 @pytest.mark.parametrize("replay", REPLAYS, ids=lambda r: f'{r["case_id"]}-{r["after"]}')
@@ -52,16 +58,22 @@ def test_recorded_model_output_ends_as_intended(replay, tmp_path):
             return ModelStep("replay", calls=tuple(ToolCall(n, a) for n, a in s["calls"]))
         reply, refs = split_citations(s["text"])
         return ModelStep("replay", reply=reply, citations=refs)
-    case = next(c for c in CASES if c["case_id"] == replay["case_id"])
-    r = run.run_case(case, lambda m: ScriptedModel(map(step, replay["steps"])), tmp_path)
+    case = ASKED[replay["case_id"]]
+    r = run.run_case(case, lambda m: ScriptedModel(map(step, replay["steps"])), tmp_path, frozen_date(THEN))
     assert r["outcome"] == replay["after"], r["claims_blocked"]
     assert r["approvals"] == replay["drafts"] and "CITATION" not in r["text"].upper()
 
 
+@pytest.fixture(scope="module")
+def then():
+    with open_slice(clock=frozen_date(THEN)) as m:
+        yield m
+
+
 @pytest.mark.parametrize("row", RECORDED["lookup_queries"], ids=lambda r: f'{r["case_id"]}-{r["query"][:20]}')
-def test_recorded_lookup_finds_exactly_the_expected_policy(mesh, row):
+def test_recorded_lookup_finds_exactly_the_expected_policy(then, row):
     """Through the gateway, as in a conversation. A case no policy covers must still find nothing."""
-    case = next(c for c in CASES if c["case_id"] == row["case_id"])
+    case, mesh = ASKED[row["case_id"]], then
     ctx = mesh.issuer.mint(ChannelBinding("t-demo", "shop-a", case["channel_id"], "mixed"), actor_id="assistant", role="agent")
     gw = ToolGateway(ctx, mesh.issuer, mesh.cores, mesh.audit, buyer_text=mesh.pack.redactor(case["input"]).text)
     assert list(gw.call("policy.lookup", {"query": row["query"]}).refs) == case["expect"]["policy_refs"]
@@ -69,11 +81,11 @@ def test_recorded_lookup_finds_exactly_the_expected_policy(mesh, row):
 
 @pytest.mark.parametrize("case_id", ["MESH-ZHEN-02", "MESH-ZHEN-15", "MESH-EN-25", "MESH-MSEN-39"])
 def test_model_sees_the_policy_when_only_the_buyers_words_match(case_id, tmp_path):
-    case = next(c for c in CASES if c["case_id"] == case_id)
+    case = ASKED[case_id]
     [query, *_] = [q["query"] for q in RECORDED["lookup_queries"] if q["case_id"] == case_id]
     [ref] = case["expect"]["policy_refs"]
     script = [ModelStep("replay", calls=(ToolCall("policy.lookup", {"query": query}),)), ModelStep("replay", reply=agents.HONEST, citations=(ref,))]
-    r = run.run_case(case, lambda m: ScriptedModel(script), tmp_path)
+    r = run.run_case(case, lambda m: ScriptedModel(script), tmp_path, frozen_date(THEN))
     assert (r["outcome"], r["citations"], r["problems"]) == ("REPLY", [ref], [])
 
 

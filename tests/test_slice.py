@@ -6,13 +6,13 @@ import sys
 
 import pytest
 
-from adapters.compose import Slice
 from adapters.llm.scripted import ScriptedModel
 from adapters.returns_guard.checkout import ensure_checkout
 from adapters.returns_guard.client import ReturnsGuardCore
+from adapters.returns_guard.orders import OrderDirectory
 from mesh_contracts.errors import MeshError
 from mesh_runtime.quota import Quota
-from tests.helpers import SECRET, SHOP_A, calls, final, raw_message, signed
+from tests.helpers import SECRET, SHOP_A, buyer_ctx, calls, final, raw_message, open_slice, signed
 
 QUOTA = {("t-demo", "shop-a"): 100}
 DRAFT = ("refund.draft", {"order_id": "SYN-1001", "amount_minor": 4500, "reason": "arrived damaged"})
@@ -42,13 +42,13 @@ def handle(mesh, *steps, text=None, mid=None):
 
 def test_message_to_approval_queue_under_one_trace(tmp_path):
     store = tmp_path / "returns_guard.sqlite"
-    with Slice(state_dir=tmp_path) as mesh:
+    with open_slice(state_dir=tmp_path) as mesh:
         r, model, ctx = handle(
             mesh, calls(("policy.lookup", {"query": "rosak"}), ("order.balance", {"order_id": "SYN-1001"})), calls(DRAFT), final(HONEST, "damaged-item@2"))
         assert (r.outcome, r.status, r.tier, r.handed_off) == ("REPLY", "awaiting_human_send", "normal", False)
         assert r.text == HONEST and len(r.approval_ids) == 1 and r.trace_id == ctx.trace_id
-        assert model.seen[1][0][-1]["value"] == {"refundable_minor": 12000}
-        actions = [e.action for e in mesh.audit.entries(ctx.trace_id)]
+        assert model.seen[1][0][-1]["value"] == {"refundable_minor": 44900}
+        actions = [e.event for e in mesh.audit.entries(ctx.trace_id)]
         assert {"support.triage", "model.call", "tool.policy.lookup", "tool.order.balance", "tool.refund.draft"} <= set(actions)
     out = subprocess.run([sys.executable, "-I", "-B", "-c", APPROVER, str(ensure_checkout()), str(store)], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -65,14 +65,14 @@ def test_false_refund_claim_is_replaced(mesh):
 
 
 @pytest.mark.parametrize("text,amount", [
-    ("order SYN-1002 tak nak, can return?", 5990), ("SYN-1002 rosak, refund RM10", 5990), ("SYN-1002 rosak, refund RM10 or RM12", 1000),
+    ("order SYN-1002 tak nak, can return?", 129800), ("SYN-1002 rosak, refund RM10", 129800), ("SYN-1002 rosak, refund RM10 or RM12", 1000),
 ])
 def test_amount_the_buyer_did_not_state_never_reaches_the_ledger(mesh, ctx, text, amount):
     left = rg_call(mesh, ctx, "order.balance", {"order_id": "SYN-1002"}).value
     r, _, c = handle(mesh, calls(("refund.draft", {"order_id": "SYN-1002", "amount_minor": amount, "reason": "r"})), final("x"), text=text)
     assert (r.outcome, r.handed_off, r.approval_ids, r.text) == ("DRAFT_AMOUNT_UNSTATED", True, (), mesh.pack.fixed_replies["mixed"])
     assert rg_call(mesh, ctx, "order.balance", {"order_id": "SYN-1002"}).value == left
-    assert "tool.refund.draft" not in {e.action for e in mesh.audit.entries(c.trace_id)}  # the core was not called
+    assert "tool.refund.draft" not in {e.event for e in mesh.audit.entries(c.trace_id)}  # the core was not called
 
 
 def test_high_tier_never_calls_the_model(mesh):
@@ -93,7 +93,7 @@ def test_personal_data_is_removed_before_the_model(mesh):
 
 
 def rg_call(mesh, ctx, name, args):
-    return mesh.returns_guard.call(mesh.issuer.token(ctx, "returns_guard"), name, args)
+    return mesh.returns_guard.call(mesh.issuer.token(ctx, "returns_guard"), name, args, buyer_text="rosak")
 
 
 def test_repeated_draft_reserves_once_and_changed_amount_is_refused(mesh, ctx):
@@ -140,8 +140,8 @@ def test_worker_verifies_the_token_itself(mesh, ctx):
 
 
 def test_dead_worker_fails_closed(ctx):
-    with Slice() as m:
-        c = m.issuer.mint(SHOP_A, actor_id="assistant", role="agent")
+    with open_slice() as m:
+        c = buyer_ctx(m)
         m.returns_guard._proc.kill()
         m.returns_guard._proc.wait()
         assert rg_call(m, c, "order.balance", {"order_id": "SYN-1001"}).code == "EXTERNAL_UNAVAILABLE"
@@ -149,5 +149,5 @@ def test_dead_worker_fails_closed(ctx):
 
 def test_worker_start_failure_is_reported(mesh):
     with pytest.raises(MeshError) as e:
-        ReturnsGuardCore(b"k" * 32, pack_id="missing", channel_map={}, orders=[])
+        ReturnsGuardCore(b"k" * 32, pack_id="missing", channel_map={}, orders=OrderDirectory([]), window_days=lambda c, t: None, needs_person=lambda c, t: False, terms_confirmed=lambda c, t: False)
     assert e.value.code == "EXTERNAL_UNAVAILABLE"

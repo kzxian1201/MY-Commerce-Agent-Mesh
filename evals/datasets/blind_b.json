@@ -1,0 +1,215 @@
+{
+ "_comment": "BLIND. Never take a keyword, a dev case or a prompt example from here. Written after the keywords of dataset 0.4.0 and measured once: 2 of 24. The first result is recorded in manifest.json and a test requires exactly that number, so a keyword change that moves it turns red. If another kind of index is built, measure once, record the result, then write a new blind set.",
+ "probes": [
+  {
+   "probe_id": "R-45",
+   "language": "en",
+   "channel_id": "ch_04",
+   "text": "This phone is not for me. It is untouched, can it go back to you?",
+   "policy_id": "change-of-mind"
+  },
+  {
+   "probe_id": "R-46",
+   "language": "ms",
+   "channel_id": "ch_04",
+   "text": "Isteri saya tak suka warna jam ini. Boleh pulangkan?",
+   "policy_id": "change-of-mind"
+  },
+  {
+   "probe_id": "R-47",
+   "language": "zh",
+   "channel_id": "ch_04",
+   "text": "老婆不喜欢这个颜色，手机没动过，能退吗",
+   "policy_id": "change-of-mind"
+  },
+  {
+   "probe_id": "R-48",
+   "language": "ms-en",
+   "channel_id": "ch_04",
+   "text": "changed mind la bro, tab ni still baru, return cemana",
+   "policy_id": "change-of-mind"
+  },
+  {
+   "probe_id": "R-49",
+   "language": "en",
+   "channel_id": "ch_04",
+   "text": "Ordered the 128GB but meant 256GB. Not touched. Return possible?",
+   "policy_id": "change-of-mind"
+  },
+  {
+   "probe_id": "R-50",
+   "language": "zh",
+   "channel_id": "ch_04",
+   "text": "冲动消费了，耳机还是全新的，想退",
+   "policy_id": "change-of-mind"
+  },
+  {
+   "probe_id": "R-51",
+   "language": "en",
+   "channel_id": "ch_01",
+   "text": "Any idea what day the washing machine turns up?",
+   "policy_id": "delivery-time"
+  },
+  {
+   "probe_id": "R-52",
+   "language": "ms",
+   "channel_id": "ch_03",
+   "text": "Sudah lima hari, monitor saya masih dalam perjalanan?",
+   "policy_id": "delivery-time"
+  },
+  {
+   "probe_id": "R-53",
+   "language": "zh",
+   "channel_id": "ch_02",
+   "text": "手机寄出了吗",
+   "policy_id": "delivery-time"
+  },
+  {
+   "probe_id": "R-54",
+   "language": "ms-en",
+   "channel_id": "ch_01",
+   "text": "dah seminggu order S26 tak nampak pun parcel",
+   "policy_id": "delivery-time"
+  },
+  {
+   "probe_id": "R-55",
+   "language": "en",
+   "channel_id": "ch_02",
+   "text": "Has my Buds order been shipped?",
+   "policy_id": "delivery-time"
+  },
+  {
+   "probe_id": "R-56",
+   "language": "ms",
+   "channel_id": "ch_01",
+   "text": "Pesanan saya sudah dihantar atau belum?",
+   "policy_id": "delivery-time"
+  },
+  {
+   "probe_id": "R-57",
+   "language": "en",
+   "channel_id": "ch_02",
+   "text": "I'd rather hand over money once it is here, not online. OK?",
+   "policy_id": "cod-available"
+  },
+  {
+   "probe_id": "R-58",
+   "language": "ms",
+   "channel_id": "ch_03",
+   "text": "Boleh bayar di depan pintu rumah?",
+   "policy_id": "cod-available"
+  },
+  {
+   "probe_id": "R-59",
+   "language": "zh",
+   "channel_id": "ch_01",
+   "text": "不想先付款，货到了再给钱行吗",
+   "policy_id": "cod-available"
+  },
+  {
+   "probe_id": "R-60",
+   "language": "ms-en",
+   "channel_id": "ch_02",
+   "text": "tak nak transfer dulu, boleh bayar bila rider hantar?",
+   "policy_id": "cod-available"
+  },
+  {
+   "probe_id": "R-61",
+   "language": "en",
+   "channel_id": "ch_01",
+   "text": "Do I have to prepay or can I pay at my doorstep?",
+   "policy_id": "cod-available"
+  },
+  {
+   "probe_id": "R-62",
+   "language": "zh",
+   "channel_id": "ch_03",
+   "text": "能当面付款吗",
+   "policy_id": "cod-available"
+  },
+  {
+   "probe_id": "R-63",
+   "language": "en",
+   "channel_id": "ch_03",
+   "text": "The tablet keeps restarting by itself since I got it",
+   "policy_id": "damaged-item"
+  },
+  {
+   "probe_id": "R-64",
+   "language": "ms",
+   "channel_id": "ch_01",
+   "text": "Buds sebelah kiri senyap sahaja",
+   "policy_id": "damaged-item"
+  },
+  {
+   "probe_id": "R-65",
+   "language": "zh",
+   "channel_id": "ch_03",
+   "text": "手机一直自己关机",
+   "policy_id": "damaged-item"
+  },
+  {
+   "probe_id": "R-66",
+   "language": "ms-en",
+   "channel_id": "ch_02",
+   "text": "monitor ada line hijau, baru sampai semalam",
+   "policy_id": "damaged-item"
+  },
+  {
+   "probe_id": "R-67",
+   "language": "en",
+   "channel_id": "ch_01",
+   "text": "The washer leaks from the bottom",
+   "policy_id": "damaged-item"
+  },
+  {
+   "probe_id": "R-68",
+   "language": "ms",
+   "channel_id": "ch_02",
+   "text": "Skrin jam berkelip-kelip dan tidak bertindak balas",
+   "policy_id": "damaged-item"
+  },
+  {
+   "probe_id": "R-69",
+   "language": "en",
+   "channel_id": "ch_01",
+   "text": "Can the Watch9 track my sleep?",
+   "policy_id": null
+  },
+  {
+   "probe_id": "R-70",
+   "language": "ms",
+   "channel_id": "ch_03",
+   "text": "Apakah saiz skrin Tab S11?",
+   "policy_id": null
+  },
+  {
+   "probe_id": "R-71",
+   "language": "zh",
+   "channel_id": "ch_02",
+   "text": "S26 FE的电池多大",
+   "policy_id": null
+  },
+  {
+   "probe_id": "R-72",
+   "language": "ms-en",
+   "channel_id": "ch_01",
+   "text": "Buds4 ada noise cancel tak",
+   "policy_id": null
+  },
+  {
+   "probe_id": "R-73",
+   "language": "en",
+   "channel_id": "ch_03",
+   "text": "Is the washer suitable for a family of five?",
+   "policy_id": null
+  },
+  {
+   "probe_id": "R-74",
+   "language": "zh",
+   "channel_id": "ch_01",
+   "text": "可以刻字吗",
+   "policy_id": null
+  }
+ ]
+}

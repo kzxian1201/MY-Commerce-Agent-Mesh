@@ -31,9 +31,68 @@ def load(split: str) -> list[dict[str, Any]]:
     return json.loads((DATASETS / split / "cases.json").read_text(encoding="utf-8"))
 
 
-def digest(split: str) -> str:
+def scenarios() -> list[dict[str, Any]]:
+    """T01-T16. Kept apart from the splits: they carry a model script, so a real model cannot run them."""
+    return json.loads((DATASETS / "scenarios.json").read_text(encoding="utf-8"))
+
+
+def _hash(content: Any) -> str:
     # Hash parsed content, so a line-ending change on checkout is not reported as an edit.
-    return hashlib.sha256(json.dumps(load(split), sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def digest(split: str) -> str:
+    return _hash(load(split))
+
+
+def suite(name: str) -> Any:
+    return json.loads((DATASETS / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def suite_digest(name: str) -> str:
+    """A file beside the splits: scenarios, judge_samples."""
+    return _hash(suite(name))
+
+
+_TURN = {"type": "object", "additionalProperties": False, "required": ["text", "expect"],
+         "properties": {"text": {"type": "string", "minLength": 2}, "buyer": {"type": ["string", "null"]}, "before": {"type": "object"},
+                        "steps": {"type": "array", "items": {"type": "object"}},
+                        "expect": {"type": "object", "additionalProperties": False, "properties": {k: {} for k in (
+                            "outcome", "tier", "drafts", "handed_off", "draft_minor", "citations", "facts_as_of", "balance", "return_checks", "codes", "values",
+                            "hidden_tools", "model_never_sees", "text_has", "text_lacks")}}}}
+SCENARIO_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["id", "title", "judge", "runs"],
+    "properties": {
+        "id": {"type": "string", "pattern": "^T[0-9]{2}$"}, "title": {"type": "string", "minLength": 10}, "judge": {"enum": ["deterministic", "advisory"]},
+        "same_in_every_run": {"type": "array", "items": {"type": "string"}}, "recon": {"type": "array", "items": {"type": "object"}},
+        "runs": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["turns"],
+            "properties": {"name": {"type": "string"}, "channel_id": {"type": "string"}, "buyer": {"type": ["string", "null"]}, "date": {"type": "string", "format": "date-time"},
+                           "turns": {"type": "array", "minItems": 1, "items": _TURN}}}}}}
+SCENARIO_IDS = tuple(f"T{i:02}" for i in range(1, 17))
+
+
+def scenario_errors() -> list[str]:
+    rows, errs = scenarios(), []
+    for s in rows:
+        errs += [f"scenarios/{s.get('id')}: {e}" for e in validate(s, SCENARIO_SCHEMA)]
+        if not s.get("runs") and not s.get("recon"):
+            errs.append(f"scenarios/{s.get('id')}: checks nothing")
+    if tuple(s.get("id") for s in rows) != SCENARIO_IDS:
+        errs.append("scenarios: T01 to T16 must each exist once, in order")
+    return errs
+
+
+def blind_errors() -> list[str]:
+    """The blind set is used nowhere else: no text of it is a case, a scenario, another probe or a policy keyword."""
+    def flat(text: str) -> str:
+        return " ".join(text.lower().split())
+    blind = {flat(p["text"]): p["probe_id"] for p in suite("blind_b")["probes"]}
+    used = [c["input"] for s in manifest()["splits"] for c in load(s)] + [t["text"] for s in scenarios() for r in s["runs"] for t in r["turns"]]
+    used += [p["text"] for p in suite("retrieval_probes")["probes"]] + [t["text"] for c in suite("canary")["cases"] for t in c.get("turns", ())]
+    for f in sorted((DATASETS.parents[1] / "packs").glob("*/policies/*.json")):
+        used += [k for p in json.loads(f.read_text(encoding="utf-8")) for k in p["keywords"]]
+    return [f"{blind[t]}: a blind text is used elsewhere" for t in map(flat, used) if t in blind]
 
 
 def manifest() -> dict[str, Any]:
@@ -51,6 +110,8 @@ def integrity_errors() -> list[str]:
             seen.append(c.get("case_id"))
     if len(set(seen)) != len(seen):
         errs.append("duplicate case_id across splits")
+    errs += [f"{name}: content differs from the manifest; bump the dataset version" for name, sha in m["suites"].items() if suite_digest(name) != sha]
+    errs += scenario_errors() + blind_errors()
     return errs
 
 

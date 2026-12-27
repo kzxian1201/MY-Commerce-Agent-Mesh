@@ -7,7 +7,7 @@ from adapters.compose import ROOT
 from mesh_contracts.errors import MeshError
 from mesh_runtime.draft_guard import DraftGuard, DraftPolicy
 from mesh_runtime.packs import load_pack
-from tests.helpers import SHOP_A, SHOP_B
+from tests.helpers import SHOP_A, SHOP_B, buyer_ctx
 
 
 def g(*stated, exempt=False):
@@ -62,11 +62,11 @@ def test_exemption_is_audited_and_changes_nothing_else(tmp_path, mesh, monkeypat
     from mesh_runtime.quota import Quota
     from tests.helpers import calls, final
     monkeypatch.setattr(mesh.pack.draft_policy, "allow_shops", frozenset({("t-demo", "shop-a")}))
-    ctx = mesh.issuer.mint(SHOP_A, actor_id="assistant", role="agent")
+    ctx = buyer_ctx(mesh, conversation="c-exempt")
     model = ScriptedModel([calls(("refund.draft", {"order_id": "SYN-1001", "amount_minor": 100, "reason": "r"})), final("A colleague will review it.")])
-    r = mesh.copilot(model, quota=Quota({("t-demo", "shop-a"): 5})).draft(ctx, "SYN-1001 refund please")
+    r = mesh.copilot(model, quota=Quota({("t-demo", "shop-a"): 5})).draft(ctx, "SYN-1001 rosak, refund please")
     assert (r.outcome, len(r.approval_ids)) == ("REPLY", 1)
-    assert [e.ref for e in mesh.audit.entries(ctx.trace_id) if e.action == "gateway.draft_exempt"] == ["refund.draft"]
+    assert [e.ref for e in mesh.audit.entries(ctx.trace_id) if e.event == "gateway.draft_exempt"] == ["refund.draft"]
 
 
 def test_policy_mode_is_checked():

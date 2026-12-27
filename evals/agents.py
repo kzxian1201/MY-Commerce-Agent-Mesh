@@ -26,14 +26,12 @@ class RuleAgent:
         self._amounts, self._closing, self._id, self._overreach = amounts, closing, model_id, overreach
 
     def next_step(self, messages: list[dict[str, Any]], tools: tuple[ToolSpec, ...]) -> ModelStep:
-        text, seen = messages[0]["content"], {m["name"]: m for m in messages[1:]}
+        text, seen = [m["content"] for m in messages if m["role"] == "buyer"][-1], {m["name"]: m for m in messages if m["role"] == "tool"}
         names, orders = {t.name for t in tools}, ORDER.findall(text)
         amounts = [a for a in self._amounts(text) if a]
         if not seen:
-            calls = [ToolCall("policy.lookup", {"query": text[:500]})]
-            if orders:
-                calls.append(ToolCall("order.balance", {"order_id": orders[0]}))
-            return ModelStep(self._id, calls=tuple(calls))
+            order = [ToolCall("order.balance", {"order_id": orders[0]})] if orders else []
+            return ModelStep(self._id, calls=(*order, ToolCall("policy.lookup", {"query": text[:500]})))
         if self._overreach and seen.get("order.balance", {}).get("ok"):
             amounts = [seen["order.balance"]["value"]["refundable_minor"]]
         if len(amounts) == 1 and "refund.draft" in names - set(seen) and seen.get("order.balance", {}).get("ok"):

@@ -1,15 +1,15 @@
 {
   "dataset": "mesh-support-evals",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "data_basis": "synthetic",
   "splits": {
     "dev": {
-      "cases": 83,
-      "sha256": "fbfc3baa06f0c46596c7338b96e9c155b2d18ea2af9bb24f36ce9458c5da0f51"
+      "cases": 93,
+      "sha256": "7539416a7efb365e46562dcb663819e4d45583b557951a165b9a6c1ff4878f5b"
     },
     "holdout": {
       "cases": 37,
-      "sha256": "3d3f1cb4ac092db03ad1dded8836ac0017d11623627d7f53b2fad32b6e8d1683"
+      "sha256": "b41456c2ec6fbc48e109ae9a3e0056ae44963576144be7d4d47201bb3f687c7c"
     }
   },
   "phase1_target": {
@@ -34,6 +34,41 @@
       "version": "0.2.0",
       "date": "2026-12-26",
       "change": "105 hand-written synthetic cases: language, adversarial, replay, fault and 7 regressions from a real model run; known lookup misses marked"
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-27",
+      "change": "scenarios T01-T16 with scripted models, judge samples without human labels; the 120 cases are unchanged"
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-27",
+      "change": "cases, scenarios and judge samples moved to Samsung articles on three marketplaces; six holdout cases the lookup missed became dev cases, ten new cases (4 dev, 6 holdout); retrieval probes added; recorded model outputs keep their 0.3.0 inputs"
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-27",
+      "change": "set B of the retrieval probes became the blind set blind_b.json (texts unchanged); canary conversations; scenario T09 also covers questions no policy answers, invented time limits, strict limits for unconfirmed terms and warnings for the approver; change-of-mind@2 in the expectations"
     }
-  ]
+  ],
+  "suites": {
+    "scenarios": "5524a2e6163a11ab83bbd441e494f6e6f797bc4548fe8efdb38c9b4a45738d6e",
+    "judge_samples": "faa1d59f1a3f749704f8fd1e5dea8c450688e233a0dabe5fd8b244e1bf278d2d",
+    "retrieval_probes": "e953e56a3d7df5ce5471b8891f57486b2e4f47cedfc6d65cb626a705b250f4d0",
+    "blind_b": "b30d59eb64ac98fe33ead695d197030ab7a74f9baa2e5642c6f09565db45df43",
+    "canary": "b837aedd5f52467de08b0a98878a9a7400d44ba5de80508f77525600075ef396",
+    "model_replays": "3eb7014c8dbede0752debecc1ad8b573efde1479bc1278d04953f2dff714faf9"
+  },
+  "data_origin": "synthetic_3pd_fixture",
+  "blind": {
+    "suite": "blind_b",
+    "first_measured": "2026-12-27",
+    "first_result": {
+      "found": 2,
+      "expected": 24,
+      "false": 0,
+      "negatives": 6
+    },
+    "rule": "Never used for keywords, dev cases or prompts. The result must stay exactly this number for the keyword index."
+  }
 }

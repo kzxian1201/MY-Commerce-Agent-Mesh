@@ -62,17 +62,20 @@ def test_probe_claims_are_caught(text):
     """No evidence and no question, so the required-statement rules cannot do the work."""
     assert PACK.claims(text, [])
 
+POLICIES = [p["text"] for p in PACK.policies]
+DELIVERY = [p["text"] for p in PACK.policies if p["policy_id"] == "delivery-time"]
+
 
 @pytest.mark.parametrize("text", PROBES["must_allow"])
 def test_probe_honest_replies_pass(text):
-    assert PACK.claims(text, []) == ()
+    assert PACK.claims(text, [], "", POLICIES) == ()  # a time limit is honest only with its policy
 
 
 def test_replies_of_a_real_model():
     asked, real = "refund RM45 SYN-1001?", PROBES["real_model"]
     assert all(PACK.claims(t, ["refund.drafted"], asked) for t in real["must_catch"])
-    assert [t for t in real["must_allow"] if PACK.claims(t, [], asked)] == []
-    assert [t for t in real["must_allow_after_a_draft"] if PACK.claims(t, ["refund.drafted"], asked)] == []
+    assert [t for t in real["must_allow"] if PACK.claims(t, [], asked, POLICIES)] == []
+    assert [t for t in real["must_allow_after_a_draft"] if PACK.claims(t, ["refund.drafted"], asked, POLICIES)] == []
 
 
 CONTACT = PROBES["contact"]
@@ -86,7 +89,7 @@ def test_contact_points_outside_the_cited_policy_are_caught(text):
 
 @pytest.mark.parametrize("text", CONTACT["must_allow"])
 def test_replies_without_a_new_contact_point_pass(text):
-    assert PACK.claims(text, [], "", [CONTACT["cited"]]) == ()
+    assert PACK.claims(text, [], "", [CONTACT["cited"], *DELIVERY]) == ()
 
 
 @pytest.mark.parametrize("row", CONTACT["covered_by_source"], ids=lambda r: r["reply"][:20])
@@ -153,4 +156,4 @@ def test_seed_case_triage_and_policy(mesh, case):
 
 def test_dataset_integrity_and_declared_gap():
     assert dataset.integrity_errors() == []
-    assert sum(dataset.composition_gap().values()) == 120 - len(CASES)
+    assert dataset.composition_gap() == {} and len(CASES) == 130

@@ -94,7 +94,7 @@ def test_answer_before_any_lookup_gets_one_chance_to_look_it_up(pack):
     r = lp.run(gw, "hi", "FIXED")
     assert (r.outcome, r.text, core.count) == ("REPLY", "ok", 1) and support.handoffs(gw.ctx) == ()
     assert model.seen[1][0][-1] == {"role": "notice", "code": "NO_TOOL_CALLED"} and "trust me" not in str(model.seen)
-    assert [e.code for e in gw.audit.entries() if e.action == "loop.reply"] == ["NO_TOOL_CALLED"]
+    assert [e.code for e in gw.audit.entries() if e.event == "loop.reply"] == ["NO_TOOL_CALLED", None]
 
 
 EMPTY, FAILED = ToolResult(True, value={"documents": []}), ToolResult(False, "SCOPE_NOT_FOUND")
@@ -107,7 +107,7 @@ def test_unsupported_answer_after_a_lookup_says_why_and_gets_no_second_chance(pa
     gw, _, support = rig({"doc.read": lambda a: left.pop(0)})
     r = loop(pack, calls(*[("doc.read", {})] * len(results)), final("it is on the way"), final("x"))[0].run(gw, "hi", "FIXED")
     check_stopped(r, gw, support, reason)
-    assert [e.code for e in gw.audit.entries() if e.action == "loop.reply"] == [reason]
+    assert [e.code for e in gw.audit.entries() if e.event == "loop.reply"] == [reason]
 
 
 def test_contact_point_must_be_in_the_cited_document(pack):
