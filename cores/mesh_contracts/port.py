@@ -6,6 +6,7 @@ called directly or moved to another process.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -29,6 +30,7 @@ class ToolSpec:
     args_schema: dict[str, Any]
     timeout_ms: int
     on_timeout: str
+    needs_buyer: bool = False
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> ToolSpec:
@@ -59,6 +61,7 @@ class ToolResult:
     value: Any = None
     refs: tuple[str, ...] = ()  # citable sources, e.g. "policy-id@version"
     evidence: tuple[str, ...] = ()  # facts this result proves, e.g. "refund.succeeded"
+    subject: str | None = None  # the one article the evidence is about; None if it is not about an article
 
 
 Handler = Callable[[RequestContext, dict[str, Any]], ToolResult]
@@ -66,6 +69,8 @@ Handler = Callable[[RequestContext, dict[str, Any]], ToolResult]
 
 class CorePort:
     buyer_text_tools: frozenset[str] = frozenset()  # tools that also get the buyer's own (redacted) words from the gateway
+
+    volatile_tools: frozenset[str] = frozenset()  # results that can change within minutes; their value names the time as `as_of`
 
     def __init__(self, core_id: str, key: bytes, specs: Iterable[dict[str, Any]], *,
                  audit: AuditLog | None = None, clock: Clock = utc_now) -> None:
@@ -81,6 +86,7 @@ class CorePort:
 
     def call(self, token: str, name: str, args: Any, *, buyer_text: str = "") -> ToolResult:
         ctx: RequestContext | None = None
+        start = time.monotonic()
         # Unverified names are not logged verbatim: they are caller-controlled text.
         action = f"tool.{name}" if isinstance(name, str) and name in self.tools else "tool.?"
         try:
@@ -90,6 +96,8 @@ class CorePort:
             spec = self.tools[name]
             if not spec.exposed_to(ctx):
                 raise MeshError("TOOL_NOT_EXPOSED")
+            if spec.needs_buyer and (ctx.buyer_ref is None or ctx.conversation_ref is None):
+                raise MeshError("SCOPE_BUYER_UNKNOWN")
             reject_reserved(args)
             if validate(args, spec.args_schema):
                 raise MeshError("TOOL_BAD_ARGS")
@@ -100,7 +108,8 @@ class CorePort:
             result = ToolResult(False, e.code)
         except Exception:  # noqa: BLE001 - internal text must not reach the model or the caller
             result = ToolResult(False, "TOOL_FAILED")
-        self.audit.record(ctx, action, "allowed" if result.ok else "denied", result.code)
+        self.audit.record(ctx, action, "allowed" if result.ok else "denied", result.code,
+                          duration_ms=round((time.monotonic() - start) * 1000))
         return result
 
     def _dispatch(self, ctx: RequestContext, token: str, name: str, args: dict[str, Any]) -> ToolResult:

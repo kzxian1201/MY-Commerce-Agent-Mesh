@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "mesh:contracts/request-context/1.0.0",
+  "$id": "mesh:contracts/request-context/1.1.0",
   "title": "RequestContext",
   "description": "Minted by the edge only. Never parsed from caller payloads. The set of usable markets, channels and locales is limited by the pack registry, not by this schema.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "trace_id", "tenant_id", "shop_id", "actor_id", "role", "market", "channel_id", "locale", "phase", "audience", "issued_at", "expires_at"],
   "properties": {
-    "schema_version": {"const": "1.0.0"},
+    "schema_version": {"const": "1.1.0"},
     "trace_id": {"type": "string", "pattern": "^tr-[0-9a-f]{32}$"},
     "tenant_id": {"type": "string", "minLength": 1, "maxLength": 64},
     "shop_id": {"type": "string", "minLength": 1, "maxLength": 64},
@@ -18,6 +18,8 @@
     "locale": {"type": "string", "pattern": "^([a-z]{2}-[A-Z]{2}|mixed)$"},
     "phase": {"enum": ["intake", "escalated"]},
     "audience": {"type": "string", "pattern": "^[a-z][a-z_]{1,31}$", "description": "Id of the only core that may accept this token."},
+    "buyer_ref": {"type": ["string", "null"], "pattern": "^br-[0-9a-f]{32}$", "description": "Keyed digest of the buyer account on this channel. Null means unknown: order tools are refused."},
+    "conversation_ref": {"type": ["string", "null"], "pattern": "^cv-[0-9a-f]{32}$", "description": "Keyed digest of the conversation on this channel."},
     "issued_at": {"type": "string", "format": "date-time"},
     "expires_at": {"type": "string", "format": "date-time"}
   }

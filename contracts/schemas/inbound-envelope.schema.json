@@ -1,15 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "mesh:contracts/inbound-envelope/1.0.0",
+  "$id": "mesh:contracts/inbound-envelope/1.1.0",
   "title": "InboundEnvelope",
   "description": "Untrusted message as received by a channel adapter. Carries no scope: tenant, shop, market, channel, locale, role and trace come from the server-side binding.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "external_message_id", "external_conversation_id", "sent_at", "text"],
   "properties": {
-    "schema_version": {"const": "1.0.0"},
+    "schema_version": {"enum": ["1.0.0", "1.1.0"]},
     "external_message_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
     "external_conversation_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "external_buyer_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "description": "Buyer account id as the channel knows it, since 1.1.0. Covered by the message signature. Never used as buyer_ref: the server derives that with a keyed digest. Without it, order tools are refused."},
     "external_ref": {"type": "string", "maxLength": 256, "description": "Correlation id supplied by the sender. Stored, never used as trace_id."},
     "sent_at": {"type": "string", "format": "date-time"},
     "text": {"type": "string", "minLength": 1, "maxLength": 4000},

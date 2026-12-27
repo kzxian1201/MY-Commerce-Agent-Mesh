@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.1.0",
+  "asset_id": "as-cccccccccccccccccccccccccccccccc",
+  "version": 1,
+  "kind": "conversation",
+  "modality": "text",
+  "tenant_id": "t-1",
+  "shop_id": "shop-a",
+  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "byte_size": 10,
+  "media_type": "text/plain",
+  "source": {
+    "origin": "synthetic",
+    "ref": "seed",
+    "conversation_ref": "cv-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "trust": "human_reviewed",
+  "pii_status": "redacted",
+  "usage": {
+    "basis": "synthetic",
+    "allowed": [
+      "eval"
+    ]
+  },
+  "status": "approved",
+  "created_at": "2026-12-26T00:00:00+00:00",
+  "trace_id": "tr-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

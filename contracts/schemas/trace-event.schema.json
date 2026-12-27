@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mesh:contracts/trace-event/1.1.0",
+  "title": "TraceEvent",
+  "description": "One audited step. Holds references and codes only, never buyer text, replies or tool values. The pattern of ref has no space, so a sentence cannot be stored by mistake.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "trace_id", "tenant_id", "shop_id", "actor_id", "conversation_ref", "event", "outcome", "code", "ref", "at", "duration_ms"],
+  "properties": {
+    "schema_version": {"const": "1.1.0"},
+    "trace_id": {"type": "string", "pattern": "^(tr-[0-9a-f]{32}|\\?)$", "description": "A question mark stands for a call without a valid context."},
+    "tenant_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "shop_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "actor_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "conversation_ref": {"type": ["string", "null"], "pattern": "^cv-[0-9a-f]{32}$"},
+    "event": {"type": "string", "pattern": "^[a-z_]+\\.([a-z_.]+|\\?)$"},
+    "outcome": {"enum": ["allowed", "denied", "info"]},
+    "code": {"type": ["string", "null"], "pattern": "^[A-Z][A-Z0-9_]{2,63}$"},
+    "ref": {"type": "string", "pattern": "^[A-Za-z0-9@._:,/|+?=-]*$", "maxLength": 1000},
+    "at": {"type": "string", "format": "date-time"},
+    "duration_ms": {"type": ["integer", "null"], "minimum": 0}
+  }
+}

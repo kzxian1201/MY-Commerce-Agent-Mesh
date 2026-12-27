@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.1.0",
+  "trace_id": "tr-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tenant_id": "t-1",
+  "shop_id": "shop-a",
+  "actor_id": "assistant",
+  "conversation_ref": "cv-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "event": "tool.policy.lookup",
+  "outcome": "allowed",
+  "code": null,
+  "ref": "damaged-item@2",
+  "at": "2026-12-26T00:00:00+00:00",
+  "duration_ms": 12,
+  "text": "hello"
+}

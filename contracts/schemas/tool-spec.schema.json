@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "mesh:contracts/tool-spec/1.0.0",
+  "$id": "mesh:contracts/tool-spec/1.1.0",
   "title": "ToolSpec",
   "type": "object",
   "additionalProperties": false,
@@ -16,7 +16,8 @@
     "phases": {"type": "array", "uniqueItems": true, "items": {"enum": ["intake", "escalated"]}},
     "args_schema": {"type": "object"},
     "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 60000},
-    "on_timeout": {"enum": ["error", "unknown_no_retry"]}
+    "on_timeout": {"enum": ["error", "unknown_no_retry"]},
+    "needs_buyer": {"type": "boolean", "description": "Refused with SCOPE_BUYER_UNKNOWN unless the context names a buyer and a conversation. Default false."}
   },
   "allOf": [
     {

@@ -29,6 +29,7 @@ EDGE = "edge"
 RESERVED_SCOPE_KEYS = frozenset({
     "tenantid", "shopid", "storeid", "sellerid", "actorid", "userid", "role", "roles",
     "market", "locale", "channel", "channelid", "phase", "audience", "traceid",
+    "buyerid", "buyerref", "conversationref",
 })
 
 
@@ -75,7 +76,9 @@ class RequestContext:
     audience: str
     issued_at: str
     expires_at: str
-    schema_version: str = "1.0.0"
+    buyer_ref: str | None = None
+    conversation_ref: str | None = None
+    schema_version: str = "1.1.0"
 
     def __post_init__(self) -> None:
         errs = problems("request-context", asdict(self))
@@ -102,6 +105,16 @@ class ChannelBinding:
     locale: str
 
 
+def subject_ref(secret: bytes, prefix: str, binding: ChannelBinding, external_id: str) -> str:
+    """Pseudonym of a buyer ("br") or conversation ("cv") on one channel of one shop.
+
+    Keyed, because account ids are guessable. The key is the channel secret, which already has to stay the
+    same for deduplication; a new secret therefore also starts new conversations and unlinks buyers.
+    """
+    msg = "\0".join(("subject", prefix, binding.tenant_id, binding.shop_id, binding.channel_id, external_id))
+    return f"{prefix}-{hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()[:32]}"
+
+
 def derive_key(master: bytes, audience: str) -> bytes:
     if len(master) < 32:
         raise ValueError("master key must be at least 32 bytes")
@@ -124,8 +137,10 @@ class ContextIssuer:
         derive_key(master, EDGE)  # validates the key length early
         self._master, self._registry, self._clock, self._ttl = master, registry, clock, ttl
 
-    def mint(self, binding: ChannelBinding, *, actor_id: str, role: str, trace_id: str | None = None) -> RequestContext:
-        """`trace_id` is for resuming a message from the server's own inbox, never for a caller's value."""
+    def mint(self, binding: ChannelBinding, *, actor_id: str, role: str, trace_id: str | None = None,
+             buyer_ref: str | None = None, conversation_ref: str | None = None) -> RequestContext:
+        """`trace_id` is for resuming a message from the server's own inbox, never for a caller's value.
+        The two refs come from `subject_ref`, never from a payload."""
         if binding.channel_id not in self._registry.channel_ids:
             raise MeshError("CONTEXT_UNKNOWN_CHANNEL")
         if binding.locale not in self._registry.locales:
@@ -135,6 +150,7 @@ class ContextIssuer:
             trace_id=trace_id or new_trace_id(), tenant_id=binding.tenant_id, shop_id=binding.shop_id, actor_id=actor_id,
             role=role, market=self._registry.market, channel_id=binding.channel_id, locale=binding.locale,
             phase=PHASES[0], audience=EDGE, issued_at=now.isoformat(), expires_at=(now + self._ttl).isoformat(),
+            buyer_ref=buyer_ref, conversation_ref=conversation_ref,
         )
 
     def token(self, ctx: RequestContext, audience: str) -> str:

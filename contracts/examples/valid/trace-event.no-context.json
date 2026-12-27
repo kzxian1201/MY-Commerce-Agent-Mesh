@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.1.0",
+  "trace_id": "?",
+  "tenant_id": "?",
+  "shop_id": "?",
+  "actor_id": "?",
+  "conversation_ref": null,
+  "event": "tool.?",
+  "outcome": "denied",
+  "code": "CONTEXT_INVALID",
+  "ref": "",
+  "at": "2026-12-26T00:00:00+00:00",
+  "duration_ms": null
+}

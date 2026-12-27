@@ -1,0 +1,23 @@
+{
+  "name": "order.balance",
+  "version": "1.0.0",
+  "core_id": "returns_guard",
+  "description": "Balance of an order.",
+  "risk_tier": "read",
+  "model_exposable": true,
+  "roles": [
+    "viewer",
+    "agent"
+  ],
+  "phases": [
+    "intake",
+    "escalated"
+  ],
+  "args_schema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "timeout_ms": 2000,
+  "on_timeout": "error",
+  "needs_buyer": true
+}

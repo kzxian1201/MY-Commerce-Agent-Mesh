@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "mesh:contracts/asset-record/1.0.0",
+  "$id": "mesh:contracts/asset-record/1.1.0",
   "title": "AssetRecord",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "asset_id", "version", "kind", "modality", "tenant_id", "shop_id", "sha256", "byte_size", "media_type", "source", "trust", "pii_status", "usage", "status", "created_at", "trace_id"],
   "properties": {
-    "schema_version": {"const": "1.0.0"},
+    "schema_version": {"enum": ["1.0.0", "1.1.0"]},
     "asset_id": {"type": "string", "pattern": "^as-[0-9a-f]{32}$"},
     "version": {"type": "integer", "minimum": 1},
     "kind": {"enum": ["policy", "promotion", "sku_fact", "media", "conversation", "badcase"]},
@@ -23,7 +23,8 @@
       "properties": {
         "origin": {"enum": ["upload", "channel", "sidecar", "eval", "synthetic"]},
         "ref": {"type": "string", "maxLength": 512},
-        "channel_id": {"type": "string", "pattern": "^ch_[a-z0-9]{2,30}$"}
+        "channel_id": {"type": "string", "pattern": "^ch_[a-z0-9]{2,30}$"},
+        "conversation_ref": {"type": "string", "pattern": "^cv-[0-9a-f]{32}$", "description": "Since 1.1.0. Assets of one conversation are used for retrieval or for evaluation, never both."}
       }
     },
     "trust": {"enum": ["untrusted", "human_reviewed"]},
