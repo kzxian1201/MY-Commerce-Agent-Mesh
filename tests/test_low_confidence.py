@@ -13,7 +13,7 @@ from mesh_knowledge.semantic import UNSURE, Proposal
 from mesh_runtime.quota import Quota
 from mesh_support.queue import AWAITING_HUMAN
 from packs.my.claims import days
-from tests.helpers import SECRET, SHOP_A, buyer_ctx, calls, final, raw_message, signed
+from tests.helpers import SECRET, SHOP_A, buyer_ctx, calls, final, open_slice, raw_message, signed
 
 DATA = dataset.suite("low_confidence")
 UNCLEAR, LOOKALIKES = DATA["unclear"], DATA["lookalikes"]
@@ -78,7 +78,27 @@ def test_known_gap_keywords_are_fooled_by_lookalikes(mesh):
     assert len(hits) == DATA["known_false_hits"]
 
 
+DRAFT = calls(("refund.draft", {"order_id": "SYN-1001", "amount_minor": 500, "reason": "damaged"}))
+
+
 @pytest.mark.parametrize("row", LOOKALIKES, ids=lambda r: r["locale"])
-def test_a_lookalike_never_opens_a_draft_and_still_waits_for_a_person(mesh, row):
-    d = say(mesh, row, look(row["text"]), calls(("refund.draft", {"order_id": "SYN-1001", "amount_minor": 5000, "reason": "damaged"})), final("Report it within 7 days of delivery.", "damaged-item@2"))
-    assert d.status == AWAITING_HUMAN and not d.approval_ids
+def test_a_lookalike_without_an_amount_opens_no_draft(mesh, row):
+    """The missing amount stops it, not an understanding of the question."""
+    d = say(mesh, row, look(row["text"]), DRAFT)
+    assert (d.outcome, d.approval_ids, d.status) == ("DRAFT_AMOUNT_UNSTATED", (), AWAITING_HUMAN)
+
+
+def test_known_gap_a_lookalike_with_order_and_amount_opens_a_draft_for_a_person():
+    """Recorded, not wanted: with the buyer's own order and an amount, every lookalike gets a draft and no handoff.
+    Two human steps are left: releasing the reply and deciding on the refund. The approver is told that nothing is verified."""
+    with open_slice() as mesh:  # its own ledger, because a draft holds the amount
+        human, drafted = buyer_ctx(mesh, actor="human-1"), []
+        for row in LOOKALIKES:
+            d = say(mesh, row, look(row["text"]), DRAFT, final("A colleague will review this and decide.", "damaged-item@2"), extra=" SYN-1001 refund RM5")
+            assert (d.outcome, d.status, d.handed_off) == ("REPLY", AWAITING_HUMAN, False)
+            [check] = d.return_checks
+            assert d.approval_ids == (check["approval_id"],) and check["amount_minor"] == 500
+            assert (check["seal_status_verified"], check["activation_status"], check["evidence"]) == (False, "unknown", "buyer_words_only")
+            assert d.trace_id in {x.trace_id for x in mesh.queue.pending(human)}
+            drafted += d.approval_ids
+        assert len(set(drafted)) == len(LOOKALIKES) == DATA["known_false_hits"]
