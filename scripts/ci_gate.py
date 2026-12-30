@@ -17,13 +17,14 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [p for p in (str(ROOT), str(ROOT / "cores")) if p not in sys.path]
 
 from evals.offline import SETTINGS  # noqa: E402
-from scripts import onboard, shards  # noqa: E402
+from scripts import channel_rules, onboard, shards  # noqa: E402
 
 # Longest first. Contracts, tool declarations and packs are part of check_repo.
 STEPS = {
@@ -45,7 +46,9 @@ def full_model_runs(reports: Path) -> int:
     n = 0
     for p in reports.glob("*.json"):
         r = json.loads(p.read_text(encoding="utf-8"))
-        n += (r["agent"] == "env" and r["dataset_digest"] == now and not r["skipped"]
+        if not isinstance(r, dict) or r.get("agent") != "env":
+            continue  # canary reports, the label queue and other local files are no runs
+        n += (r["dataset_digest"] == now and not r["skipped"]
               and r["summary"]["cases"] == size and r["summary"]["hard_failures"] == 0)
     return n
 
@@ -80,6 +83,8 @@ def release_blockers() -> dict[str, list[str]]:
     external.append("no verified fee or tax source")
     if any(r["synthetic"] for r in (*pack.products, *pack.epp)):
         external.append("prices, purchase limits and instalment rules are synthetic: merchandising must supply them")
+    if unsigned := channel_rules.open_rules(pack, channel_rules.read(ROOT / "packs/my"), datetime.now(timezone.utc)):
+        external.append(f"{len(unsigned)} channel rules are not signed (scripts/channel_rules.py lists them)")
     external.append("no evidence that a real channel sends a stable, signed buyer id")
     external.append("no real channel: marketplace and chat API access needs approval by the platforms")
     seller = onboard.gate(pack, runs=full_model_runs(ROOT / "evals/reports"), runs_needed=RUNS_NEEDED)

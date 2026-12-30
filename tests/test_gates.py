@@ -74,6 +74,7 @@ def test_release_needs_three_full_clean_runs_on_this_dataset(tmp_path):
     good = {"agent": "env", "dataset_digest": now, "skipped": [], "summary": {"cases": size, "hard_failures": 0}}
     bad = [{**good, "agent": "cooperative"}, {**good, "dataset_digest": {}}, {**good, "skipped": ["x"]},
            {**good, "summary": {"cases": 15, "hard_failures": 0}}, {**good, "summary": {"cases": size, "hard_failures": 1}}]
+    bad += [{"needed": 20, "items": []}, [], {**good, "agent": "canary"}]  # the label queue and others lie in the same folder
     for i, r in enumerate([*bad, good, good]):
         plant(tmp_path, f"{i}.json", json.dumps(r))
     assert ci_gate.full_model_runs(tmp_path) == 2

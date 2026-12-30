@@ -6,6 +6,7 @@ from datetime import timedelta
 import pytest
 
 from evals import dataset
+from mesh_contracts.schema import load_schema
 from scripts import ci_gate, onboard
 from tests.bundle import KEY, NOW, ROOT, TEMPLATE, complete, judge
 
@@ -115,3 +116,43 @@ def test_the_release_stays_blocked_and_no_fee_rule_is_in_the_pack(monkeypatch, t
     rows = ci_gate.release_blockers()["C. admission of seller data (scripts/onboard.py)"]
     assert [r.split()[0] for r in rows] == ["B1", "B2", "B3", "B4", "B5", "B6", "TERMS"]
     assert onboard.load_pack(ROOT / "packs/my").cod_fees == () and dataset.integrity_errors() == []
+
+
+ROWS_OF = {"buyer_identity": "B1", "settlements": "B2", "offers": "B4", "terms": "TERMS"}  # offers[3], the voucher, is B6
+REQUIRED = [(part, k) for part in ROWS_OF for k in load_schema("seller-bundle")["properties"][part]["items"]["required"]]
+
+
+@pytest.mark.parametrize("part,key", [*REQUIRED, *(("observations", k) for k in ("buyer_digest", "conversation_digest", "seen_at")), *(("voucher", k) for p, k in REQUIRED if p == "offers")])
+def test_a_missing_field_refuses_the_bundle(part, key):
+    """Left out is not the same as "unknown": null is allowed for some fields and opens the item, a gap never passes."""
+    def drop(b):
+        row = b["buyer_identity"][0]["observations"][0] if part == "observations" else b["offers"][3] if part == "voucher" else b[part][0]
+        del row[key]
+    a = judge(complete(drop))
+    assert any(r.startswith("SCHEMA") and key in r for r in a.refused) and not a.closed
+
+
+@pytest.mark.parametrize("part", ["issuer", "signature", *ROWS_OF])
+def test_a_missing_part_refuses_the_bundle(part):
+    b = complete()
+    del b[part]
+    assert any(r.startswith("SCHEMA") for r in judge(b).refused)
+
+
+@pytest.mark.parametrize("part", ROWS_OF)
+def test_an_empty_part_opens_its_item(part):
+    a = judge(complete(lambda b: b[part].clear()))
+    want = {"B4", "B6"} if part == "offers" else {ROWS_OF[part]}
+    assert not a.refused and {k for k, v in a.items.items() if v} == want
+
+
+@pytest.mark.parametrize("where", ["orders", "remittances", "fee_rule"])
+def test_a_missing_settlement_field_opens_b2(where):
+    """The schema leaves these rows to mesh_recon, so the refusal comes from there."""
+    row = complete()["settlements"][0][where]
+    for key in row if where == "fee_rule" else row[0]:
+        def drop(b, key=key):
+            target = b["settlements"][0][where]
+            del (target if where == "fee_rule" else target[0])[key]
+        a = judge(complete(drop))
+        assert not a.refused and {k for k, v in a.items.items() if v} == {"B2"}, key

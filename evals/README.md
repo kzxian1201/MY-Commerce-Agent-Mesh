@@ -8,6 +8,7 @@
 | `datasets/scenarios.json` | T01-T16 with model scripts and expectations; played by `scenarios.py`, attacked by `mutate.py` | Active |
 | `datasets/judge_samples.json`, `judge_labels.json` | 8 synthetic replies for the advisory judge; labels are empty | Not calibrated |
 | `datasets/blind_b.json` | 30 blind paraphrases (set B). Never used for keywords, cases or prompts; the first result is pinned | Active |
+| `datasets/low_confidence.json` | 17 unclear sentences in four locales that must go to a person, and 9 lookalikes that fool the keywords (`tests/test_low_confidence.py`) | Active; the 9 false finds are a known gap |
 | `datasets/micro_probes.json` | 15 probes of one request each for the canary | Active, no gate |
 | `datasets/canary.json` | 15 whole conversations for the slice profile | Active, no gate |
 | `conformance/` | One test suite run against every core | Active |
@@ -58,7 +59,8 @@ once. It had to find more without a false find, and it did not:
 | Keywords and character groups | 55/55 | 14/18 | 2/24 | 0 |
 
 So it is off in the pack. Character groups compare spelling, and the missed questions use other words. Looser thresholds find more on
-dev, but also answer questions that no policy covers.
+dev, but also answer questions that no policy covers. "0 false finds" holds for these sets only: the lookalikes in
+`low_confidence.json` are found falsely 9 times out of 9, by the keywords themselves.
 
 Dataset 0.5.0 keeps set B apart as `blind_b` and reports dev, holdout and blind_b in separate columns.
 

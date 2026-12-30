@@ -60,7 +60,8 @@ CI is defined in `.github/workflows/ci.yml` and needs the repository variable `R
 | `evals/` | Synthetic cases and the conformance suite run against every core |
 | `sidecars/` | Phase 2+ placeholder |
 
-Start with [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/).
+Start with [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/). What is closed, half built or out of scope:
+[capability matrix](docs/capability-matrix.md). What must be true before the next step: [admission](docs/next-stage-admission.md).
 
 ## License
 

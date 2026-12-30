@@ -234,6 +234,7 @@ def packs_and_data(root: Path) -> list[str]:
     from mesh_products.core import catalog_errors
     from mesh_recon.cod import RULE
     from mesh_runtime.packs import load_pack
+    from scripts import channel_rules
     errs = [*order_errors(ORDERS), *dataset.integrity_errors()]
     sold = {line["sku"] for o in ORDERS for line in o["lines"]}
     for d in sorted(p.parent for p in (root / "packs").glob("*/pack.json")):
@@ -248,7 +249,7 @@ def packs_and_data(root: Path) -> list[str]:
             continue
         errs += [f"{d.name}: ordered article {s} is not in the catalogue" for s in sorted(sold - {p["sku"] for p in pack.products})]
         errs += [f"{d.name}: {e}" for e in origin_errors([*pack.policies, *pack.promotions, *pack.products, *pack.epp], ORDERS, pack.products, load_refs(d))]
-        errs += [f"{d.name}: {e}" for e in snapshot_errors(d)]
+        errs += [f"{d.name}: {e}" for e in (*snapshot_errors(d), *channel_rules.errors(pack, channel_rules.read(d)))]
         if pack.data_basis == "synthetic":  # a return policy may only be called confirmed in a verified pack
             errs += [f"{d.name}: {p['policy_id']}@{p['version']}: return terms of synthetic data cannot be confirmed" for p in pack.policies
                      if p.get("window_days") and p.get("valid_until") is None and (p.get("terms_confirmed") is not False or "strict_window_days" not in p)]

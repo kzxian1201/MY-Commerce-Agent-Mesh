@@ -34,6 +34,7 @@ No code change in this repository closes these.
 | Prices, limits, instalments | Merchandising | Rows in `packs/my/catalog` are no longer `synthetic_3pd_fixture` and name their source |
 | Return terms | Seller, per channel | A named person confirms them; only then may `terms_confirmed` be true |
 | Seal and activation | Seller | A source that proves them, for example photos at the courier desk or an activation check by serial number |
+| Channel rules | Seller, per channel | Each row of `packs/my/channel_rules.json` is `verified`, with source, named approver, start and end (`scripts/channel_rules.py`) |
 | Return window | Seller | How the days are counted (from which event, calendar days or 24 hours) |
 | Channel access | Marketplace and chat platforms | API access approved for this use |
 

@@ -35,5 +35,5 @@ B3 (three complete real-model runs) is our work. B5 (the reference SQL dump) sta
 
 ## After an item is closed
 
-A person enters the data in the pack, changes `data_origin`, and runs `scripts/snapshot.py` and the gates. `cod_fees.json` stays empty
+A person enters the data in the pack, changes `data_origin`, signs the row in `../channel_rules.json`, and runs `scripts/snapshot.py` and the gates. `cod_fees.json` stays empty
 as long as the pack is synthetic: the development gate refuses a fee rule there.
